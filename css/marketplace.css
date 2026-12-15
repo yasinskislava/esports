@@ -948,3 +948,42 @@ label:focus-visible {
   background: rgba(0,191,255,.14);
   border-color: rgba(0,191,255,.45);
 }
+
+/* Shop by team: Bootstrap carousel (css/vendor/bootstrap-carousel.css), arrows beside the cards, dots below */
+.team-carousel {
+  padding: 0 52px 40px;
+  margin-bottom: 34px;
+}
+
+.team-carousel .carousel-item > .grid {
+  padding: 6px 2px; /* room for card glow, which .carousel-inner would otherwise clip */
+}
+
+.team-carousel .carousel-control-prev,
+.team-carousel .carousel-control-next {
+  width: 40px;
+  bottom: 40px;
+}
+
+.team-carousel .carousel-indicators {
+  margin-bottom: 0;
+}
+
+.team-carousel .carousel-indicators [data-bs-target] {
+  background-color: var(--gold);
+}
+
+.carousel-indicators {
+  margin-top: 30px;
+}
+
+@media (max-width:640px) {
+  .team-carousel {
+    padding: 0 36px 40px;
+  }
+
+  .team-carousel .carousel-control-prev,
+  .team-carousel .carousel-control-next {
+    width: 30px;
+  }
+}

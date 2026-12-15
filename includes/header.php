@@ -7,9 +7,13 @@
  *   $pageCss    stylesheet file inside css/, e.g. "home.css"
  *   $activeTab  (optional) nav tab file to mark as current, e.g. "index.php"
  *   $bodyClass  (optional) class for <body>, e.g. "signed-in"
+ *   $extraCss   (optional) array of extra stylesheet URLs, loaded before the page stylesheet
+ *   $extraJs    (optional) array of script URLs (or [url, integrity] pairs), loaded at the end of <body>
  */
 $activeTab = $activeTab ?? '';
 $bodyClass = $bodyClass ?? '';
+$extraCss = $extraCss ?? [];
+$extraJs = $extraJs ?? [];
 $navTabs = [
     'index.php'       => 'Home',
     'tournaments.php' => 'Tournaments',
@@ -29,6 +33,10 @@ $navTabs = [
 
   <!-- Google Fonts -->
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=Barlow:wght@400;500;600&display=swap">
+
+<?php foreach ($extraCss as $href): ?>
+  <link rel="stylesheet" href="<?= htmlspecialchars($href) ?>">
+<?php endforeach; ?>
 
   <!-- Styles for this page -->
   <link rel="stylesheet" href="css/<?= htmlspecialchars($pageCss) ?>">

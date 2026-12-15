@@ -51,5 +51,8 @@
     </div>
     <label class="tease" for="bo">Need help? Ask Gemini</label><label class="launch" for="bo" aria-label="Open Gemini help chat"><span class="spark"></span></label>
   </div>
+<?php foreach ($extraJs ?? [] as $script): [$src, $integrity] = (array)$script + [1 => null]; ?>
+  <script src="<?= htmlspecialchars($src) ?>"<?= $integrity ? ' integrity="' . htmlspecialchars($integrity) . '" crossorigin="anonymous"' : '' ?>></script>
+<?php endforeach; ?>
 </body>
 </html>

@@ -3,7 +3,69 @@
 $pageTitle = 'Marketplace';
 $pageCss = 'marketplace.css';
 $activeTab = 'marketplace.php';
-require __DIR__ . '/includes/header.php';
+// Bootstrap carousel only: the CSS is a carousel-only subset so it does not restyle .card/.btn
+$extraCss = ['css/vendor/bootstrap-carousel.css'];
+$extraJs = [[
+    'https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js',
+    'sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz',
+]];
+require_once './lib/db.php';
+
+$teams = $pdo->query("SELECT team_id, name FROM teams ORDER BY name")->fetchAll();
+$categories = $pdo->query("SELECT category_id, title FROM product_categories ORDER BY title")->fetchAll();
+
+$selectedTeam = filter_input(INPUT_GET, 'team', FILTER_VALIDATE_INT) ?: null;
+$selectedCategory = filter_input(INPUT_GET, 'category', FILTER_VALIDATE_INT) ?: null;
+
+function marketplaceUrl(array $changes): string
+{
+    global $selectedTeam, $selectedCategory;
+    $query = array_filter(
+        array_merge(['team' => $selectedTeam, 'category' => $selectedCategory], $changes),
+        fn($v) => $v !== null
+    );
+    return 'marketplace.php' . ($query ? '?' . http_build_query($query) : '') . '#products';
+}
+
+$selectedTeamName = null;
+$teamSlides = array_chunk($teams, 4);
+$activeSlide = 0;
+foreach ($teams as $i => $team) {
+    if ((int)$team['team_id'] === $selectedTeam) {
+        $selectedTeamName = $team['name'];
+        $activeSlide = intdiv($i, 4); 
+    }
+}
+
+$sql = "
+    SELECT p.*, GROUP_CONCAT(c.title ORDER BY c.title SEPARATOR ', ') AS category_name
+    FROM products p
+    LEFT JOIN product_category_match pcm ON pcm.product_id = p.product_id
+    LEFT JOIN product_categories c ON c.category_id = pcm.category_id
+";
+$where = [];
+$params = [];
+if ($selectedTeam !== null) {
+    $where[] = "p.team_id = ?";
+    $params[] = $selectedTeam;
+}
+if ($selectedCategory !== null) {
+    $where[] = "EXISTS (
+        SELECT 1 FROM product_category_match f
+        WHERE f.product_id = p.product_id AND f.category_id = ?
+    )";
+    $params[] = $selectedCategory;
+}
+if ($where) {
+    $sql .= " WHERE " . implode(" AND ", $where);
+}
+$sql .= " GROUP BY p.product_id";
+
+$stmt = $pdo->prepare($sql);
+$stmt->execute($params);
+$products = $stmt->fetchAll();
+
+require_once __DIR__ . '/includes/header.php';
 ?>
   <main id="main" tabindex="-1">
     <div class="wrap ph">
@@ -18,54 +80,57 @@ require __DIR__ . '/includes/header.php';
           <span><b class="f">Your region:</b> United Kingdom · English · <b style="color:var(--gold)">GBP (£)</b></span><a class="btn s" href="settings.php">Change in settings</a>
         </div>
         <h2 style="font-size:26px;margin-bottom:14px">Shop by team</h2>
-        <div class="grid g4" style="margin-bottom:34px">
-          <div class="card gb">
-            <div class="fav" style="border:0;padding:0 0 12px">
-              <div class="crest">NV</div>
-              <div>
-                <h3>Nova</h3>
-                <small class="mute">Your team</small>
+        <div id="teamCarousel" class="carousel slide team-carousel" aria-label="Teams">
+          <div class="carousel-inner">
+            <?php foreach ($teamSlides as $slideIndex => $slideTeams): ?>
+            <div class="carousel-item<?= $slideIndex === $activeSlide ? ' active' : '' ?>">
+              <div class="grid g4">
+                <?php foreach ($slideTeams as $team): $isOn = (int)$team['team_id'] === $selectedTeam; ?>
+                <div class="card<?= $isOn ? ' gb' : '' ?>">
+                  <div class="fav" style="border:0;padding:0 0 12px">
+                    <div class="crest b"><?= htmlspecialchars(mb_strtoupper(mb_substr($team['name'], 0, 2))) ?></div>
+                    <div>
+                      <h3><?= htmlspecialchars($team['name']) ?></h3>
+                      <small class="mute"><?= $isOn ? 'Showing below' : 'Jerseys · Hoodies · Caps' ?></small>
+                    </div>
+                  </div>
+                  <a class="btn s<?= $isOn ? ' g' : '' ?>" href="<?= htmlspecialchars(marketplaceUrl(['team' => (int)$team['team_id']])) ?>"<?= $isOn ? ' aria-current="true"' : '' ?>>Shop <?= htmlspecialchars($team['name']) ?></a>
+                </div>
+                <?php endforeach; ?>
               </div>
             </div>
-            <a class="btn s g" role="button" tabindex="0">Shop Nova</a>
+            <?php endforeach; ?>
           </div>
-          <div class="card gb">
-            <div class="fav" style="border:0;padding:0 0 12px">
-              <div class="crest b">EC</div>
-              <div>
-                <h3>Eclipse</h3>
-                <small class="mute">Your team</small>
-              </div>
-            </div>
-            <a class="btn s g" role="button" tabindex="0">Shop Eclipse</a>
+          <?php if (count($teamSlides) > 1): ?>
+          <button class="carousel-control-prev" type="button" data-bs-target="#teamCarousel" data-bs-slide="prev">
+            <span class="carousel-control-prev-icon" aria-hidden="true"></span>
+            <span class="visually-hidden">Previous teams</span>
+          </button>
+          <button class="carousel-control-next" type="button" data-bs-target="#teamCarousel" data-bs-slide="next">
+            <span class="carousel-control-next-icon" aria-hidden="true"></span>
+            <span class="visually-hidden">Next teams</span>
+          </button>
+          <div class="carousel-indicators">
+            <?php foreach ($teamSlides as $slideIndex => $_): ?>
+            <button type="button" data-bs-target="#teamCarousel" data-bs-slide-to="<?= $slideIndex ?>"<?= $slideIndex === $activeSlide ? ' class="active" aria-current="true"' : '' ?> aria-label="Teams page <?= $slideIndex + 1 ?>"></button>
+            <?php endforeach; ?>
           </div>
-          <div class="card">
-            <div class="fav" style="border:0;padding:0 0 12px">
-              <div class="crest">VX</div>
-              <div>
-                <h3>Vortex</h3>
-                <small class="mute">Jerseys · Hoodies · Caps</small>
-              </div>
-            </div>
-            <a class="btn s" role="button" tabindex="0">Shop Vortex</a>
-          </div>
-          <div class="card">
-            <div class="fav" style="border:0;padding:0 0 12px">
-              <div class="crest b">PL</div>
-              <div>
-                <h3>Pulse</h3>
-                <small class="mute">Jerseys · Hoodies · Caps</small>
-              </div>
-            </div>
-            <a class="btn s" role="button" tabindex="0">Shop Pulse</a>
-          </div>
+          <?php endif; ?>
         </div>
-        <h2 style="font-size:26px;margin-bottom:14px">All products</h2>
-        <div class="chips">
-          <span class="chip on" role="button" tabindex="0" aria-pressed="true">All</span><span class="chip" role="button" tabindex="0" aria-pressed="false">Teams</span><span class="chip" role="button" tabindex="0" aria-pressed="false">Merchandise</span><span class="chip" role="button" tabindex="0" aria-pressed="false">Tickets</span><span class="chip" role="button" tabindex="0" aria-pressed="false">Collectibles</span><span class="chip" role="button" tabindex="0" aria-pressed="false">VIP passes</span>
+        <div id="products" style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px">
+          <h2 style="font-size:26px"><?= $selectedTeamName !== null ? htmlspecialchars($selectedTeamName) . ' products' : 'All products' ?></h2>
+          <?php if ($selectedTeamName !== null): ?>
+          <a class="btn s" href="<?= htmlspecialchars(marketplaceUrl(['team' => null])) ?>">Show all teams</a>
+          <?php endif; ?>
         </div>
+        <nav class="chips" aria-label="Filter products by category">
+          <a class="chip<?= $selectedCategory === null ? ' on' : '' ?>" href="<?= htmlspecialchars(marketplaceUrl(['category' => null])) ?>"<?= $selectedCategory === null ? ' aria-current="true"' : '' ?>>All</a>
+          <?php foreach ($categories as $category): $isOn = $selectedCategory === (int)$category['category_id']; ?>
+          <a class="chip<?= $isOn ? ' on' : '' ?>" href="<?= htmlspecialchars(marketplaceUrl(['category' => (int)$category['category_id']])) ?>"<?= $isOn ? ' aria-current="true"' : '' ?>><?= htmlspecialchars($category['title']) ?></a>
+          <?php endforeach; ?>
+        </nav>
         <div class="grid g4">
-          <div class="card prod">
+          <!-- <div class="card prod">
             <div class="art" style="background:linear-gradient(135deg,#B58AFF,#00BFFF);height:120px">
               <span class="tag pu" style="position:absolute;left:10px;top:10px">Picked for you</span>
             </div>
@@ -73,60 +138,19 @@ require __DIR__ . '/includes/header.php';
             <p>Because you follow Nova</p>
             <div class="pr" style="margin:8px 0 10px">£64.99</div>
             <a class="btn s g" role="button" tabindex="0">Add to basket</a>
-          </div>
-          <div class="card prod">
-            <div class="art" style="background:linear-gradient(135deg,#0a3d66,#00BFFF);height:120px"></div>
-            <h3>Grand Championship ticket</h3>
-            <p>London · Dec 18</p>
-            <div class="pr" style="margin:8px 0 10px">£39.00</div>
-            <a class="btn s" role="button" tabindex="0">Buy ticket</a>
-          </div>
+          </div> -->
+          <?php foreach($products as $product): ?>
           <div class="card prod">
             <div class="art" style="background:linear-gradient(135deg,#3b2a63,#B58AFF);height:120px"></div>
-            <h3>Clutch moment collectible</h3>
-            <p>Limited to 500</p>
-            <div class="pr" style="margin:8px 0 10px">£12.00</div>
-            <a class="btn s g" role="button" tabindex="0">View</a>
+            <h3><?= htmlspecialchars($product['title']) ?></h3>
+            <p><?= htmlspecialchars($product['category_name'] ?? '') ?></p>
+            <div class="pr" style="margin:8px 0 10px">£<?= htmlspecialchars($product['price']) ?></div>
+            <a class="btn s g" role="button" tabindex="0">Buy</a>
           </div>
-          <div class="card prod">
-            <div class="art" style="background:linear-gradient(135deg,var(--panel2),#B58AFF);height:120px">
-              <span class="tag pu" style="position:absolute;left:10px;top:10px">Selling fast</span>
-            </div>
-            <h3>VIP pass</h3>
-            <p>Front row and meet and greet</p>
-            <div class="pr" style="margin:8px 0 10px">£249.00</div>
-            <a class="btn s" role="button" tabindex="0">Reserve</a>
-          </div>
-          <div class="card prod">
-            <div class="art" style="background:linear-gradient(135deg,#0a3d66,#00BFFF);height:120px"></div>
-            <h3>Eclipse hoodie</h3>
-            <p>Matches your favourites</p>
-            <div class="pr" style="margin:8px 0 10px">£54.99</div>
-            <a class="btn s" role="button" tabindex="0">Add to basket</a>
-          </div>
-          <div class="card prod">
-            <div class="art" style="background:linear-gradient(135deg,#3b2a63,#B58AFF);height:120px"></div>
-            <h3>Team cap</h3>
-            <p>Official NeSL merchandise</p>
-            <div class="pr" style="margin:8px 0 10px">£24.99</div>
-            <a class="btn s g" role="button" tabindex="0">Add to basket</a>
-          </div>
-          <div class="card prod">
-            <div class="art" style="background:linear-gradient(135deg,#B58AFF,#00BFFF);height:120px">
-              <span class="tag pu" style="position:absolute;left:10px;top:10px">Picked for you</span>
-            </div>
-            <h3>Apex Masters ticket</h3>
-            <p>Manchester · Jan 12</p>
-            <div class="pr" style="margin:8px 0 10px">£29.00</div>
-            <a class="btn s g" role="button" tabindex="0">Buy ticket</a>
-          </div>
-          <div class="card prod">
-            <div class="art" style="background:linear-gradient(135deg,var(--panel2),#B58AFF);height:120px"></div>
-            <h3>Signed poster</h3>
-            <p>Collectible, numbered</p>
-            <div class="pr" style="margin:8px 0 10px">£35.00</div>
-            <a class="btn s" role="button" tabindex="0">View</a>
-          </div>
+          <?php endforeach ?>
+          <?php if (!$products): ?>
+          <p class="mute">No products match this filter yet.</p>
+          <?php endif; ?>
         </div>
         <p class="note">Secure checkout with encrypted payments.</p>
       </div>
