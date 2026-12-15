@@ -244,7 +244,7 @@ section {
   }
 }
 
-nav {
+nav[aria-label="Main"] {
   position: sticky;
   top: env(safe-area-inset-top,0px);
   z-index: 20;
@@ -263,7 +263,7 @@ body::before {
   z-index: 30;
 }
 
-nav .wrap {
+nav[aria-label="Main"] .wrap {
   display: flex;
   align-items: center;
   gap: 28px;
@@ -767,7 +767,7 @@ a.logo {
     display: none;
   }
 
-  nav .wrap {
+  nav[aria-label="Main"] .wrap {
     gap: 12px;
   }
 }

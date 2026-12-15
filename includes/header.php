@@ -10,6 +10,14 @@
  *   $extraCss   (optional) array of extra stylesheet URLs, loaded before the page stylesheet
  *   $extraJs    (optional) array of script URLs (or [url, integrity] pairs), loaded at the end of <body>
  */
+// Session keeps the Gemini chat conversation between pages (see includes/footer.php, api/chat.php)
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
+$chatHistory = $_SESSION['chat_history'] ?? [];
+$chatSeq = $_SESSION['chat_seq'] ?? 0;
+session_write_close(); // pages only read the session; don't block parallel chat requests
+
 $activeTab = $activeTab ?? '';
 $bodyClass = $bodyClass ?? '';
 $extraCss = $extraCss ?? [];
@@ -40,6 +48,9 @@ $navTabs = [
 
   <!-- Styles for this page -->
   <link rel="stylesheet" href="css/<?= htmlspecialchars($pageCss) ?>">
+
+  <!-- Gemini chat widget (shared by every page) -->
+  <link rel="stylesheet" href="css/chat.css">
 </head>
 
 <body<?= $bodyClass !== '' ? ' class="' . htmlspecialchars($bodyClass) . '"' : '' ?>>
@@ -68,6 +79,7 @@ $navTabs = [
     <symbol id="icon-grip" viewBox="0 0 24 24"><g fill="currentColor"><circle cx="9" cy="6" r="1.5"/><circle cx="15" cy="6" r="1.5"/><circle cx="9" cy="12" r="1.5"/><circle cx="15" cy="12" r="1.5"/><circle cx="9" cy="18" r="1.5"/><circle cx="15" cy="18" r="1.5"/></g></symbol>
     <symbol id="icon-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
     <symbol id="icon-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+    <symbol id="icon-send" viewBox="0 0 24 24"><path d="M22 2L11 13M22 2l-7 20-4-9-9-4z"/></symbol>
     <symbol id="icon-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
   </svg>
 
