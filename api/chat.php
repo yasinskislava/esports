@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-require 'chatbot.php';
+require __DIR__ . '/../lib/chatbot.php';
 
 header('Content-Type: application/json; charset=utf-8');
 

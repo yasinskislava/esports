@@ -8,6 +8,6 @@
 <body>
     <div id="chat-log"></div>
     <form id="chat-form"><input id="chat-input" autocomplete="off"><button>Send</button></form>
-    <script src="chat.js"></script>
+    <script src="js/chat.js"></script>
 </body>
 </html>

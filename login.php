@@ -2,7 +2,7 @@
 /* PAGE: Log in   (file: login.php)   Styles: css/login.css */
 $pageTitle = 'Log in';
 $pageCss = 'login.css';
-require __DIR__ . '/header.php';
+require __DIR__ . '/includes/header.php';
 ?>
   <main id="main" tabindex="-1">
 
@@ -50,4 +50,4 @@ require __DIR__ . '/header.php';
       </div>
     </section>
   </main>
-<?php require __DIR__ . '/footer.php'; ?>
+<?php require __DIR__ . '/includes/footer.php'; ?>

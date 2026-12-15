@@ -1,12 +1,12 @@
 <?php
 declare(strict_types=1);
 
-require 'tools.php';
+require __DIR__ . '/tools.php';
 
 function cfg(string $key, string $default = ''): string
 {
     static $env;
-    $env ??= parse_ini_file(__DIR__ . '/.env', false, INI_SCANNER_RAW) ?: [];
+    $env ??= parse_ini_file(dirname(__DIR__) . '/.env', false, INI_SCANNER_RAW) ?: [];
     return (string)($env[$key] ?? $default);
 }
 

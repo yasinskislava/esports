@@ -3,7 +3,7 @@
 $pageTitle = 'Tournaments';
 $pageCss = 'tournaments.css';
 $activeTab = 'tournaments.php';
-require __DIR__ . '/header.php';
+require __DIR__ . '/includes/header.php';
 ?>
   <main id="main" tabindex="-1">
     <div class="wrap ph">
@@ -134,4 +134,4 @@ require __DIR__ . '/header.php';
       </div>
     </section>
   </main>
-<?php require __DIR__ . '/footer.php'; ?>
+<?php require __DIR__ . '/includes/footer.php'; ?>

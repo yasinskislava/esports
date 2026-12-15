@@ -1,5 +1,5 @@
 async function sendChat(message) {
-  const res = await fetch('/chat.php', {
+  const res = await fetch('/api/chat.php', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ message }),
