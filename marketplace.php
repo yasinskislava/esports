@@ -10,22 +10,19 @@ $extraJs = [[
     'sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz',
 ]];
 require_once './lib/db.php';
+require_once './lib/filters.php';
 
 $teams = $pdo->query("SELECT team_id, name FROM teams ORDER BY name")->fetchAll();
 $categories = $pdo->query("SELECT category_id, title FROM product_categories ORDER BY title")->fetchAll();
 
-$selectedTeam = filter_input(INPUT_GET, 'team', FILTER_VALIDATE_INT) ?: null;
-$selectedCategory = filter_input(INPUT_GET, 'category', FILTER_VALIDATE_INT) ?: null;
-
-function marketplaceUrl(array $changes): string
-{
-    global $selectedTeam, $selectedCategory;
-    $query = array_filter(
-        array_merge(['team' => $selectedTeam, 'category' => $selectedCategory], $changes),
-        fn($v) => $v !== null
-    );
-    return 'marketplace.php' . ($query ? '?' . http_build_query($query) : '') . '#products';
-}
+$selectedTeam = query_id('team');
+$selectedCategory = query_id('category');
+$marketplaceUrl = fn(array $changes) => filter_url(
+    'marketplace.php',
+    ['team' => $selectedTeam, 'category' => $selectedCategory],
+    $changes,
+    'products'
+);
 
 $selectedTeamName = null;
 $teamSlides = array_chunk($teams, 4);
@@ -94,7 +91,7 @@ require_once __DIR__ . '/includes/header.php';
                       <small class="mute"><?= $isOn ? 'Showing below' : 'Jerseys · Hoodies · Caps' ?></small>
                     </div>
                   </div>
-                  <a class="btn s<?= $isOn ? ' g' : '' ?>" href="<?= htmlspecialchars(marketplaceUrl(['team' => (int)$team['team_id']])) ?>"<?= $isOn ? ' aria-current="true"' : '' ?>>Shop <?= htmlspecialchars($team['name']) ?></a>
+                  <a class="btn s<?= $isOn ? ' g' : '' ?>" href="<?= htmlspecialchars($marketplaceUrl(['team' => (int)$team['team_id']])) ?>"<?= $isOn ? ' aria-current="true"' : '' ?>>Shop <?= htmlspecialchars($team['name']) ?></a>
                 </div>
                 <?php endforeach; ?>
               </div>
@@ -120,15 +117,16 @@ require_once __DIR__ . '/includes/header.php';
         <div id="products" style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px">
           <h2 style="font-size:26px"><?= $selectedTeamName !== null ? htmlspecialchars($selectedTeamName) . ' products' : 'All products' ?></h2>
           <?php if ($selectedTeamName !== null): ?>
-          <a class="btn s" href="<?= htmlspecialchars(marketplaceUrl(['team' => null])) ?>">Show all teams</a>
+          <a class="btn s" href="<?= htmlspecialchars($marketplaceUrl(['team' => null])) ?>">Show all teams</a>
           <?php endif; ?>
         </div>
-        <nav class="chips" aria-label="Filter products by category">
-          <a class="chip<?= $selectedCategory === null ? ' on' : '' ?>" href="<?= htmlspecialchars(marketplaceUrl(['category' => null])) ?>"<?= $selectedCategory === null ? ' aria-current="true"' : '' ?>>All</a>
-          <?php foreach ($categories as $category): $isOn = $selectedCategory === (int)$category['category_id']; ?>
-          <a class="chip<?= $isOn ? ' on' : '' ?>" href="<?= htmlspecialchars(marketplaceUrl(['category' => (int)$category['category_id']])) ?>"<?= $isOn ? ' aria-current="true"' : '' ?>><?= htmlspecialchars($category['title']) ?></a>
-          <?php endforeach; ?>
-        </nav>
+        <?php
+        $chipOptions = array_column($categories, 'title', 'category_id');
+        $chipSelected = $selectedCategory;
+        $chipUrl = fn(?int $id) => $marketplaceUrl(['category' => $id]);
+        $chipLabel = 'Filter products by category';
+        require __DIR__ . '/includes/filter-chips.php';
+        ?>
         <div class="grid g4">
           <!-- <div class="card prod">
             <div class="art" style="background:linear-gradient(135deg,#B58AFF,#00BFFF);height:120px">
