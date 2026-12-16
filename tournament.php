@@ -4,6 +4,9 @@ $pageTitle = 'Tournament details';
 $pageCss = 'tournament.css';
 $activeTab = 'tournaments.php';
 require __DIR__ . '/includes/header.php';
+
+$id = isset($_GET['tournament-id']) ? (int) $_GET['tournament-id'] : 0;
+$games = $pdo->query("SELECT * FROM tournaments")->fetchAll();
 ?>
   <main id="main" tabindex="-1">
     <div class="wrap ph">

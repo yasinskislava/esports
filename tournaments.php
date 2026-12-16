@@ -67,7 +67,7 @@ require_once __DIR__ . '/includes/header.php';
         ?>
         <div class="grid g3">
           <?php foreach($tournaments as $tournament): ?>
-          <a href="tournament.php">
+          <a href="tournament.php?tournament-id=<?= urlencode($tournament['tournament_id']) ?>">
             <div class="card tc gb">
               <div class="banner" style="background:linear-gradient(135deg,#3b2a63,#B58AFF)">
                 <span class="tag" style="position:absolute;right:14px;top:14px;background:#000a"><?= htmlspecialchars($tournament['game']) ?></span>
