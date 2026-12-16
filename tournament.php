@@ -3,17 +3,26 @@
 $pageTitle = 'Tournament details';
 $pageCss = 'tournament.css';
 $activeTab = 'tournaments.php';
-require __DIR__ . '/includes/header.php';
+require_once "./lib/db.php";
+require_once "./lib/helper.php";
 
 $id = isset($_GET['tournament-id']) ? (int) $_GET['tournament-id'] : 0;
-$games = $pdo->query("SELECT * FROM tournaments")->fetchAll();
+
+$stmt = $pdo->prepare("SELECT * FROM tournaments WHERE tournament_id = ?");
+$stmt->execute([$id]);
+$tournament = $stmt->fetch();
+
+$stmt2 = $pdo->prepare("SELECT name FROM games WHERE game_id = ?");
+$stmt2->execute([$tournament["game_id"]]);
+$game = $stmt2->fetch();
+
+require __DIR__ . '/includes/header.php';
 ?>
   <main id="main" tabindex="-1">
     <div class="wrap ph">
       <a class="mute" href="tournaments.php"><svg class="i" aria-hidden="true"><use href="#icon-arrow-left"/></svg> All tournaments</a>
     </div>
 
-    <!-- Section: NeSL Grand Championship -->
     <section style="padding-top:16px">
       <div class="wrap">
         <div class="card gb" style="padding:0">
@@ -21,14 +30,14 @@ $games = $pdo->query("SELECT * FROM tournaments")->fetchAll();
           <div class="ci" style="border:0">
             <div class="cmain">
               <span class="tag rd"><span class="dot"></span> LIVE NOW</span>
-              <h2 style="font-size:34px;margin:10px 0 4px">NeSL Grand Championship</h2>
-              <p class="mute">Valorant · Organised by NeSL Official · London · Dec 18 – Jan 2</p>
+              <h2 style="font-size:34px;margin:10px 0 4px"><?= htmlspecialchars($tournament['title']) ?></h2>
+              <p class="mute"><?= htmlspecialchars($game['name']) ?> · Organised by NeSL Official · <?= htmlspecialchars($tournament['location']) ?> · <?= htmlspecialchars(utilDate($tournament['started_at'])) ?> – <?= htmlspecialchars(utilDate($tournament['finished_at'])) ?></p>
               <p style="margin-top:10px;color:var(--text2);max-width:680px">
                 The biggest event of the NeSL season. Sixteen teams compete across three weeks for the national title.
               </p>
             </div>
             <div class="cact">
-              <div class="prize">£2,500,000</div>
+              <div class="prize">£<?= htmlspecialchars(utilPrize($tournament['prize'])) ?></div>
               <small class="mute">Prize pool</small><a class="btn p s" role="button" tabindex="0"><svg class="i" aria-hidden="true"><use href="#icon-heart"/></svg> Follow event</a>
             </div>
           </div>

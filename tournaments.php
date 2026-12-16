@@ -5,6 +5,7 @@ $pageCss = 'tournaments.css';
 $activeTab = 'tournaments.php';
 require_once './lib/db.php';
 require_once './lib/filters.php';
+require_once './lib/helper.php';
 
 $games = $pdo->query("SELECT game_id, name FROM games ORDER BY name")->fetchAll();
 $gameOptions = array_column($games, 'name', 'game_id');
@@ -29,19 +30,6 @@ $stmt = $pdo->prepare($sql);
 $stmt->execute($params);
 $tournaments = $stmt->fetchAll();
 
-function utilDate(string $rawString): string
-{
-  $arr = explode("-", $rawString);
-  $months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-  $index = ((int) $arr[1]) - 1;
-  $month = $months[$index];
-  return $arr[2] . " " . $month;
-}
-
-function utilPrize(string $rawString): string
-{
-  return trim(strrev(chunk_split(strrev($rawString), 3, ' ')));
-}
 
 require_once __DIR__ . '/includes/header.php';
 ?>
