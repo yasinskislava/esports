@@ -122,3 +122,23 @@ body:has(#lm:checked) .vid {
   background: #fff;
   box-shadow: 0 1px 2px rgba(0,0,0,.06);
 }
+
+/* Contact form */
+.fl {
+  margin-bottom: 12px;
+}
+
+.fl label {
+  display: block;
+  font: 600 13px 'Chakra Petch';
+  margin-bottom: 6px;
+}
+
+.fl .inp {
+  margin: 0;
+}
+
+.fl textarea.fin {
+  resize: vertical;
+  min-height: 90px;
+}
