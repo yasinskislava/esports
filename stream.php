@@ -1,16 +1,86 @@
 <?php
-/* PAGE: Live stream | File: stream.php */
+/* PAGE: Live stream   (file: stream.php?match=ID)   Styles: css/stream.css */
 $pageTitle = 'Live stream';
 $pageCss = 'stream.css';
 $activeTab = 'tournaments.php';
+require_once __DIR__ . '/lib/db.php';
+require_once __DIR__ . '/lib/helper.php';
+require_once __DIR__ . '/lib/matches.php';
+
+$id = filter_input(INPUT_GET, 'match', FILTER_VALIDATE_INT) ?: 0;
+$match = fetch_matches($pdo, ['x.match_id = ?'], [$id])[0] ?? null;
+
+if (!$match) {
+    http_response_code(404);
+    $pageTitle = 'Broadcast not found';
+    require __DIR__ . '/includes/header.php';
+    ?>
+  <main id="main" tabindex="-1">
+    <div class="wrap ph">
+      <a class="mute" href="tournaments.php"><svg class="i" aria-hidden="true"><use href="#icon-arrow-left"/></svg> All tournaments</a>
+      <h1 style="margin-top:16px">Broadcast not found</h1>
+      <p class="mute">This match may have been removed. Pick a broadcast from a tournament page.</p>
+    </div>
+  </main>
+<?php
+    require __DIR__ . '/includes/footer.php';
+    exit;
+}
+
+$tournamentId = (int) $match['tournament_id'];
+$status = match_status($match['played_at']);
+$pageTitle = $match['team_a'] . ' vs ' . $match['team_b'];
+
+// Both teams with their country
+$stmt = $pdo->prepare("SELECT team_id, name, country FROM teams WHERE team_id IN (?, ?)");
+$stmt->execute([$match['team_a_id'], $match['team_b_id']]);
+$teamRows = array_column($stmt->fetchAll(), null, 'team_id');
+$teams = [$teamRows[$match['team_a_id']] ?? null, $teamRows[$match['team_b_id']] ?? null];
+
+// Lineups: player usernames per team for this match
+$stmt = $pdo->prepare("SELECT ml.team_id, p.username
+                       FROM match_lineups ml JOIN players p USING (player_id)
+                       WHERE ml.match_id = ? ORDER BY p.username");
+$stmt->execute([$id]);
+$lineups = [];
+foreach ($stmt->fetchAll() as $row) {
+    $lineups[$row['team_id']][] = $row['username'];
+}
+
+// Every match of the tournament: gives the schedule and related broadcasts
+$tournamentMatches = fetch_matches($pdo, ['x.tournament_id = ?'], [$tournamentId], 'x.played_at, x.match_id');
+
+$schedule = [];
+foreach ($tournamentMatches as $m) {
+    $day = $m['played_at'] ?? 'TBA';
+    $schedule[$day] = ($schedule[$day] ?? 0) + 1;
+}
+
+// Related: the other matches of this tournament closest in time to this one
+$thisDay = strtotime($match['played_at'] ?? 'today');
+$related = array_values(array_filter($tournamentMatches, fn($m) => (int) $m['match_id'] !== $id));
+usort($related, fn($a, $b) => abs(strtotime($a['played_at'] ?? 'today') - $thisDay) <=> abs(strtotime($b['played_at'] ?? 'today') - $thisDay));
+$related = array_slice($related, 0, 3);
+
+$statusInfo = [
+    'live'     => ['tag' => 'tag rd', 'label' => 'LIVE',     'avatar' => 'LIVE', 'idle' => 'Live preview · video coming soon'],
+    'finished' => ['tag' => 'tag pu', 'label' => 'REPLAY',   'avatar' => 'VOD',  'idle' => 'Replay preview · video coming soon'],
+    'upcoming' => ['tag' => 'tag',    'label' => 'UPCOMING', 'avatar' => 'SOON', 'idle' => 'Starts ' . relative_day($match['played_at'])],
+][$status];
+$relatedAction = ['live' => 'Watch live →', 'finished' => 'Watch replay →', 'upcoming' => 'Open broadcast →'];
+$matchDate = $match['played_at'] ? utilDate($match['played_at']) : 'TBA';
+
+$scheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
+$shareUrl = $scheme . '://' . ($_SERVER['HTTP_HOST'] ?? 'localhost') . strtok($_SERVER['REQUEST_URI'] ?? '/stream.php', '?') . '?match=' . $id;
+
 require __DIR__ . '/includes/header.php';
 ?>
 
 <main id="main" tabindex="-1">
     <div class="wrap ph">
-        <a class="mute" href="tournament.php">
+        <a class="mute" href="tournament.php?tournament-id=<?= $tournamentId ?>">
             <svg class="i" aria-hidden="true"><use href="#icon-arrow-left"/></svg>
-            Back to tournament
+            Back to <?= htmlspecialchars($match['tournament']) ?>
         </a>
     </div>
 
@@ -21,11 +91,11 @@ require __DIR__ . '/includes/header.php';
                     <div class="pl2" id="videoPlayer">
                         <div class="grid-bg"></div>
                         <div class="player-top">
-                            <span class="tag rd"><span class="dot"></span> LIVE</span>
-                            <span class="tag">412,806 watching</span>
+                            <span class="<?= $statusInfo['tag'] ?>"><?= $status === 'live' ? '<span class="dot"></span> ' : '' ?><?= $statusInfo['label'] ?></span>
+                            <span class="tag"><?= htmlspecialchars($matchDate) ?> · <?= htmlspecialchars(relative_day($match['played_at'])) ?></span>
                         </div>
-                        <div class="score">NOVA 11 : 9 ECLIPSE<small>Round 21 · Ascent</small></div>
-                        <div class="player-message" id="playerMessage">Stream preview · video coming soon</div>
+                        <div class="score"><?= htmlspecialchars(team_initials($match['team_a'])) ?><span>vs</span><?= htmlspecialchars(team_initials($match['team_b'])) ?><small><?= htmlspecialchars($match['team_a']) ?> vs <?= htmlspecialchars($match['team_b']) ?></small></div>
+                        <div class="player-message" id="playerMessage" data-idle="<?= htmlspecialchars($statusInfo['idle']) ?>"><?= htmlspecialchars($statusInfo['idle']) ?></div>
 
                         <div class="quality-menu" id="qualityMenu" hidden>
                             <b>Quality</b>
@@ -43,7 +113,7 @@ require __DIR__ . '/includes/header.php';
                                 <svg class="i"><use href="#icon-volume"/></svg>
                             </button>
                             <input class="volume-slider" id="volumeSlider" type="range" min="0" max="100" value="70" aria-label="Volume">
-                            <span class="tag rd">LIVE</span>
+                            <span class="<?= $statusInfo['tag'] ?>"><?= $statusInfo['label'] ?></span>
                             <span class="sp"></span>
                             <span class="player-label">CC</span>
                             <button class="player-control" type="button" id="qualityButton" aria-label="Video quality" title="Quality">
@@ -59,14 +129,14 @@ require __DIR__ . '/includes/header.php';
                     </div>
 
                     <div class="ci">
-                        <div class="cav"><span>LIVE</span></div>
+                        <div class="cav <?= $status ?>"><span><?= $statusInfo['avatar'] ?></span></div>
                         <div class="cmain">
                             <h3>NeSL Official <svg class="i" aria-label="Verified"><use href="#icon-check"/></svg></h3>
-                            <b class="f">NeSL Grand Championship · Grand Final</b>
+                            <b class="f"><?= htmlspecialchars($match['tournament']) ?> · <?= htmlspecialchars($match['team_a']) ?> vs <?= htmlspecialchars($match['team_b']) ?></b>
                             <div class="chips">
-                                <span class="tag pu">Valorant</span>
+                                <span class="tag pu"><?= htmlspecialchars($match['game']) ?></span>
+                                <span class="chip"><?= htmlspecialchars($match['location']) ?></span>
                                 <span class="chip">English</span>
-                                <span class="chip">UK</span>
                                 <span class="chip">Gemini captions</span>
                             </div>
                         </div>
@@ -79,8 +149,8 @@ require __DIR__ . '/includes/header.php';
                                 <button class="btn g s" type="button">Subscribe</button>
                             </div>
                             <div class="r2">
-                                <b><svg class="i"><use href="#icon-dot"/></svg> 412,806</b>
-                                <span>4:13:59</span>
+                                <?php if ($status === 'live'): ?><b><svg class="i"><use href="#icon-dot"/></svg> Live now</b><?php endif; ?>
+                                <span><?= htmlspecialchars($matchDate) ?> · <?= htmlspecialchars(relative_day($match['played_at'])) ?></span>
                                 <button class="icon-action" type="button" aria-label="Share"><svg class="i"><use href="#icon-share"/></svg></button>
                                 <button class="icon-action" type="button" aria-label="More options"><svg class="i"><use href="#icon-more"/></svg></button>
                             </div>
@@ -114,39 +184,57 @@ require __DIR__ . '/includes/header.php';
             <div class="broadcast-details">
                 <section class="details-section" id="aboutBroadcast">
                     <h3>About this broadcast</h3>
-                    <p>The final of the NeSL Grand Championship. Best of five on Ascent, Lotus and Haven.</p>
+                    <p><?= htmlspecialchars($match['team_a']) ?> take on <?= htmlspecialchars($match['team_b']) ?> in <?= htmlspecialchars($match['game']) ?> at <?= htmlspecialchars($match['tournament']) ?>, <?= htmlspecialchars($match['location']) ?>.</p>
                     <div class="details-meta">
-                        <div class="tg"><span>Status</span><span class="tag rd">Live</span></div>
+                        <div class="tg"><span>Status</span><?= status_tag($status) ?></div>
+                        <div class="tg"><span>Tournament</span><a href="tournament.php?tournament-id=<?= $tournamentId ?>"><b><?= htmlspecialchars($match['tournament']) ?></b></a></div>
                         <div class="tg"><span>Organiser</span><b>NeSL Official</b></div>
-                        <div class="tg"><span>Map</span><b>3 of 5 · Ascent</b></div>
+                        <div class="tg"><span>Match day</span><b><?= htmlspecialchars($matchDate) ?></b></div>
                     </div>
                 </section>
 
                 <section class="details-section">
                     <h3>Participating teams</h3>
                     <div class="team-list">
-                        <div class="fav"><div class="crest">NV</div><div><b>Nova Esports</b><br><small class="mute">Rank #2</small></div></div>
-                        <div class="fav"><div class="crest b">EC</div><div><b>Team Eclipse</b><br><small class="mute">Rank #1</small></div></div>
+                        <?php foreach ($teams as $i => $team): if (!$team) continue; ?>
+                        <a class="fav" href="teams.php?team=<?= (int) $team['team_id'] ?>">
+                            <div class="crest<?= $i ? ' b' : '' ?>"><?= htmlspecialchars(team_initials($team['name'])) ?></div>
+                            <div><b><?= htmlspecialchars($team['name']) ?></b><br><small class="mute"><?= htmlspecialchars(country_name($team['country'])) ?></small></div>
+                        </a>
+                        <?php endforeach; ?>
                     </div>
-                    <p class="note">Players: Zerøfox, NeonPilot, Vyk, Rayne +6</p>
+                    <?php foreach ($teams as $team): if (!$team) continue; $players = $lineups[$team['team_id']] ?? []; ?>
+                    <p class="note"><?= htmlspecialchars($team['name']) ?>: <?= $players ? htmlspecialchars(implode(', ', $players)) : 'lineup to be announced' ?></p>
+                    <?php endforeach; ?>
                 </section>
 
                 <section class="details-section">
                     <h3>Schedule</h3>
                     <div class="details-meta">
-                        <div class="tg"><span>Quarter-finals</span><span class="mute">Dec 16</span></div>
-                        <div class="tg"><span>Semi-finals</span><span class="mute">Dec 17</span></div>
-                        <div class="tg"><span>Grand Final</span><b>Dec 18 · 19:00</b></div>
+                        <?php $dayNo = 0; foreach ($schedule as $day => $count): $dayNo++; $isThisDay = $day === ($match['played_at'] ?? 'TBA'); ?>
+                        <div class="tg<?= $isThisDay ? ' current' : '' ?>">
+                            <span>Day <?= $dayNo ?> · <?= $count ?> <?= $count === 1 ? 'match' : 'matches' ?><?= $isThisDay ? ' · this match' : '' ?></span>
+                            <?= $day === date('Y-m-d') ? '<b>Today</b>' : '<span class="mute">' . htmlspecialchars($day === 'TBA' ? 'TBA' : utilDate($day)) . '</span>' ?>
+                        </div>
+                        <?php endforeach; ?>
                     </div>
                 </section>
 
                 <section class="details-section">
                     <h3>Related broadcasts</h3>
+                    <?php if ($related): ?>
                     <div class="related-list">
-                        <a href="#" class="related-item">Semi-final 2 replay <span>Watch replay →</span></a>
-                        <a href="#" class="related-item">Pre-show with Gemini <span>Watch broadcast →</span></a>
-                        <a href="#" class="related-item">Team interviews <span>Watch video →</span></a>
+                        <?php foreach ($related as $m): $mStatus = match_status($m['played_at']); ?>
+                        <a href="stream.php?match=<?= (int) $m['match_id'] ?>" class="related-item">
+                            <b><?= htmlspecialchars($m['team_a']) ?> vs <?= htmlspecialchars($m['team_b']) ?></b>
+                            <small><?= $m['played_at'] ? htmlspecialchars(utilDate($m['played_at'])) . ' · ' : '' ?><?= htmlspecialchars(relative_day($m['played_at'])) ?></small>
+                            <span><?= $relatedAction[$mStatus] ?></span>
+                        </a>
+                        <?php endforeach; ?>
                     </div>
+                    <?php else: ?>
+                    <p>No other broadcasts in this tournament yet.</p>
+                    <?php endif; ?>
                 </section>
 
                 <section class="details-section action-details">
@@ -180,7 +268,7 @@ require __DIR__ . '/includes/header.php';
                     <h3>Share</h3>
                     <p>Copy the broadcast link to share it with friends.</p>
                     <div class="copy-row">
-                        <input id="streamUrl" type="text" value="https://starstreams.example/stream/ngc-final" readonly aria-label="Broadcast link">
+                        <input id="streamUrl" type="text" value="<?= htmlspecialchars($shareUrl) ?>" readonly aria-label="Broadcast link">
                         <button class="copy-button" id="copyButton" type="button">
                             <svg class="i"><use href="#icon-copy"/></svg><span>Copy</span>
                         </button>
@@ -232,7 +320,7 @@ require __DIR__ . '/includes/header.php';
     playButton.addEventListener('click', () => {
         playing = !playing;
         setIcon(playButton, playing ? 'pause' : 'play', playing ? 'Pause preview' : 'Play preview');
-        playerMessage.textContent = playing ? 'Preview playing · video source not connected' : 'Stream preview · video coming soon';
+        playerMessage.textContent = playing ? 'Preview playing · video source not connected' : playerMessage.dataset.idle;
         playerMessage.classList.toggle('is-playing', playing);
     });
 
