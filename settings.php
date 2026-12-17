@@ -231,7 +231,7 @@ require __DIR__ . '/includes/header.php';
                 <span>Two-step verification</span><span class="sw on" role="switch" aria-checked="true" aria-label="Two-step verification" tabindex="0"></span>
               </div>
               <div class="tg"><span>Active sessions</span><span class="mute">2 devices · Manage</span></div>
-              <a class="btn s" href="index.php" style="margin-top:12px">Log out</a>
+              <a class="btn s" href="logout.php?csrf=<?= urlencode(csrf_token()) ?>" style="margin-top:12px">Log out</a>
             </div>
           </div>
         </div>

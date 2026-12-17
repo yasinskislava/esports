@@ -169,6 +169,8 @@
 }
 
 .score {
+  display: flex;
+  flex-direction: column;
   font: 700 44px 'Chakra Petch';
   position: absolute;
   top: 46px;
@@ -176,6 +178,14 @@
   transform: translateX(-50%);
   text-shadow: 0 0 24px rgba(0,191,255,.8);
   white-space: nowrap;
+  justify-content: center;
+  margin: auto;
+}
+
+.score p {
+  margin: 0;
+  display: flex;
+  justify-content: center;
 }
 
 .score small {

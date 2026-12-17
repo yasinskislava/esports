@@ -2,9 +2,8 @@
 /**
  * Current user, flash messages and CSRF protection for pages that change data.
  *
- * Log in / sign up are not wired up yet, so when nobody is in the session the
- * site acts as DEMO_USER_ID. Once login.php sets $_SESSION['user_id'], every
- * page follows the real user with no other change.
+ * login.php and signup.php set $_SESSION['user_id'] (log_in()); logout.php clears it.
+ * When nobody is in the session the site still acts as DEMO_USER_ID.
  *
  * Require this BEFORE includes/header.php: it starts the session, and the header
  * closes it for writing.
@@ -39,6 +38,49 @@ function current_user(PDO $pdo): array
         }
     }
     return $user;
+}
+
+/** True when someone has logged in (not the demo fallback). */
+function is_logged_in(): bool
+{
+    return isset($_SESSION['user_id']);
+}
+
+/**
+ * Sign the user in. With $remember the session cookie lasts 30 days,
+ * otherwise until the browser closes.
+ */
+function log_in(int $userId, bool $remember = false): void
+{
+    session_regenerate_id(true); // new session id, so a planted one can't be reused
+    $_SESSION['user_id'] = $userId;
+    unset($_SESSION['chat_history'], $_SESSION['chat_seq']);
+
+    $params = session_get_cookie_params();
+    setcookie(session_name(), session_id(), [
+        'expires'  => $remember ? time() + 60 * 60 * 24 * 30 : 0,
+        'path'     => $params['path'],
+        'domain'   => $params['domain'],
+        'secure'   => $params['secure'],
+        'httponly' => true,
+        'samesite' => 'Lax',
+    ]);
+}
+
+/** Sign out: forget everything in the session and start a fresh one. */
+function log_out(): void
+{
+    $_SESSION = [];
+    session_regenerate_id(true);
+    $params = session_get_cookie_params();
+    setcookie(session_name(), session_id(), [
+        'expires'  => 0,
+        'path'     => $params['path'],
+        'domain'   => $params['domain'],
+        'secure'   => $params['secure'],
+        'httponly' => true,
+        'samesite' => 'Lax',
+    ]);
 }
 
 /** Remember a one-line message to show on the next page load. */

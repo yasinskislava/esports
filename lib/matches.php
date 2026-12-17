@@ -13,17 +13,41 @@
  */
 function fetch_matches(PDO $pdo, array $where = [], array $params = [], string $orderBy = 'x.played_at DESC, x.match_id DESC', int $limit = 0): array
 {
-    $sql = "SELECT x.* FROM (
-              SELECT m.match_id, m.video_id, m.tournament_id, tr.title AS tournament,
-                     tr.location, g.game_id, g.name AS game,
-                     m.team_a_id, ta.name AS team_a, m.team_b_id, tb.name AS team_b,
-                     (SELECT MIN(ml.played_at) FROM match_lineups ml WHERE ml.match_id = m.match_id) AS played_at
-              FROM matches m
-              JOIN tournaments tr ON tr.tournament_id = m.tournament_id
-              JOIN games g ON g.game_id = tr.game_id
-              JOIN teams ta ON ta.team_id = m.team_a_id
-              JOIN teams tb ON tb.team_id = m.team_b_id
-            ) x";
+    $sql = 'SELECT x.* FROM ' . match_rows_sql() . ' x';
+    if ($where) {
+        $sql .= ' WHERE ' . implode(' AND ', $where);
+    }
+    $sql .= " ORDER BY $orderBy";
+    if ($limit > 0) {
+        $sql .= ' LIMIT ' . $limit;
+    }
+    $stmt = $pdo->prepare($sql);
+    $stmt->execute($params);
+    return $stmt->fetchAll();
+}
+
+/** Derived table with one row per match (the x.* columns of fetch_matches()). */
+function match_rows_sql(): string
+{
+    return "(SELECT m.match_id, m.video_id, m.tournament_id, tr.title AS tournament,
+                    tr.location, tr.finished_at AS tournament_finished_at, g.game_id, g.name AS game,
+                    m.team_a_id, ta.name AS team_a, m.team_b_id, tb.name AS team_b,
+                    (SELECT MIN(ml.played_at) FROM match_lineups ml WHERE ml.match_id = m.match_id) AS played_at
+             FROM matches m
+             JOIN tournaments tr ON tr.tournament_id = m.tournament_id
+             JOIN games g ON g.game_id = tr.game_id
+             JOIN teams ta ON ta.team_id = m.team_a_id
+             JOIN teams tb ON tb.team_id = m.team_b_id)";
+}
+
+/**
+ * Highlight clips with their match (h.* plus the x.* columns of fetch_matches()).
+ * $where may use both h.* (highlight_id, title, description, video_id) and x.* columns.
+ */
+function fetch_highlights(PDO $pdo, array $where = [], array $params = [], string $orderBy = 'x.played_at DESC, h.highlight_id DESC', int $limit = 0): array
+{
+    $sql = 'SELECT h.highlight_id, h.title, h.description, h.video_id AS clip_video_id, x.*
+            FROM highlights h JOIN ' . match_rows_sql() . ' x ON x.match_id = h.match_id';
     if ($where) {
         $sql .= ' WHERE ' . implode(' AND ', $where);
     }

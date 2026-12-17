@@ -160,6 +160,32 @@ a.logo {
   background: rgba(var(--ink),.07);
 }
 
+/* Signed in (body.signed-in, set by includes/header.php): profile menu replaces Log in / Sign up */
+.signed-in .auth {
+  display: none;
+}
+
+.signed-in .av0 {
+  border: 2px solid transparent;
+  background: linear-gradient(var(--bg),var(--bg)) padding-box,conic-gradient(#00BFFF,#B58AFF,#FFC83D,#00BFFF) border-box;
+  display: grid;
+  place-items: center;
+  color: var(--gold);
+  animation: glow 2.4s infinite;
+}
+
+.signed-in .av0::after {
+  content: "";
+  width: 18px;
+  height: 18px;
+  background: var(--icon-star) center/contain no-repeat;
+}
+
+.signed-in .me:hover .dd,
+.signed-in .me:focus-within .dd {
+  display: block;
+}
+
 @media (max-width:1020px) {
   .search {
     display: flex;

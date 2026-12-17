@@ -1,8 +1,132 @@
 <?php
-/* PAGE: Live hub   (file: live.php)   Styles: css/live.css */
+/* PAGE: Live hub   (file: live.php?q=&type=&game=&sort=)   Styles: css/live.css
+ *
+ * Replays are finished matches (played before today); highlights are rows of the
+ * `highlights` table whose match is finished. Both open stream.php?match=ID.
+ */
 $pageTitle = 'Live hub';
 $pageCss = 'live.css';
 $activeTab = 'live.php';
+require_once __DIR__ . '/lib/db.php';
+require_once __DIR__ . '/lib/filters.php';
+require_once __DIR__ . '/lib/helper.php';
+require_once __DIR__ . '/lib/matches.php';
+
+$games = $pdo->query("SELECT game_id, name FROM games ORDER BY name")->fetchAll();
+$gameOptions = array_column($games, 'name', 'game_id');
+
+// ---- Filters from the query string ----
+$typeOptions = ['replays' => 'Full replays', 'highlights' => 'Highlights'];
+$sortOptions = ['newest' => 'Newest first', 'oldest' => 'Oldest first'];
+
+$search = trim((string) ($_GET['q'] ?? ''));
+$search = mb_substr($search, 0, 100);
+$type = $_GET['type'] ?? '';
+$type = isset($typeOptions[$type]) ? $type : null;
+$sort = $_GET['sort'] ?? '';
+$sort = isset($sortOptions[$sort]) ? $sort : 'newest';
+$selectedGame = query_id('game');
+if ($selectedGame !== null && !isset($gameOptions[$selectedGame])) {
+    $selectedGame = null;
+}
+
+$filters = ['q' => $search !== '' ? $search : null, 'type' => $type, 'game' => $selectedGame, 'sort' => $sort !== 'newest' ? $sort : null];
+$liveUrl = fn(array $changes) => filter_url('live.php', $filters, $changes, 'results');
+$isFiltered = $search !== '' || $type !== null || $selectedGame !== null || $sort !== 'newest';
+
+// ---- Shared conditions: finished matches only, plus game and search ----
+$where = ['x.played_at < CURDATE()'];
+$params = [];
+if ($selectedGame !== null) {
+    $where[] = 'x.game_id = ?';
+    $params[] = $selectedGame;
+}
+$like = '%' . addcslashes($search, '%_\\') . '%';
+$matchSearch = '(x.team_a LIKE ? OR x.team_b LIKE ? OR x.tournament LIKE ? OR x.game LIKE ?)';
+
+$dir = $sort === 'oldest' ? 'ASC' : 'DESC';
+
+// Replays
+$replayWhere = $where;
+$replayParams = $params;
+if ($search !== '') {
+    $replayWhere[] = $matchSearch;
+    array_push($replayParams, $like, $like, $like, $like);
+}
+$replays = $type === 'highlights' ? [] : fetch_matches($pdo, $replayWhere, $replayParams, "x.played_at $dir, x.match_id $dir", $isFiltered ? 48 : 8);
+
+// Highlights
+$highlightWhere = $where;
+$highlightParams = $params;
+if ($search !== '') {
+    $highlightWhere[] = "(h.title LIKE ? OR h.description LIKE ? OR $matchSearch)";
+    array_push($highlightParams, $like, $like, $like, $like, $like, $like);
+}
+$highlights = $type === 'replays' ? [] : fetch_highlights($pdo, $highlightWhere, $highlightParams, "x.played_at $dir, h.highlight_id $dir", $isFiltered ? 48 : 8);
+
+// ---- Front page only (no filters) ----
+$featured = [];
+$recaps = [];
+if (!$isFiltered) {
+    // Featured: the grand final (last match) of each completed tournament, newest first
+    $finals = fetch_matches($pdo, ['x.played_at < CURDATE()', 'x.tournament_finished_at < CURDATE()']);
+    foreach ($finals as $m) {
+        $featured[$m['tournament_id']] ??= $m;
+    }
+    $featured = array_slice(array_values($featured), 0, 3);
+
+    $recaps = fetch_highlights($pdo, ['x.played_at < CURDATE()', "h.title LIKE '%recap%'"], [], 'x.played_at DESC, h.highlight_id DESC', 4);
+}
+
+// Browse by game: replay counts per game
+$counts = $pdo->query("SELECT x.game_id, COUNT(*) AS n FROM " . match_rows_sql() . " x
+                       WHERE x.played_at < CURDATE() GROUP BY x.game_id")->fetchAll(PDO::FETCH_KEY_PAIR);
+$plural = fn(int $n, string $word) => $n . ' ' . $word . ($n === 1 ? '' : 's');
+
+/** One video card: a replay (match row) or a highlight (highlight row). */
+function video_card(array $row): string
+{
+    $isClip = isset($row['highlight_id']);
+    $title = $isClip ? $row['title'] : $row['team_a'] . ' vs ' . $row['team_b'];
+    $meta = $isClip ? $row['team_a'] . ' vs ' . $row['team_b'] : $row['game'] . ' · ' . $row['tournament'];
+    $sub = ($isClip ? $row['game'] . ' · ' : '') . relative_day($row['played_at']);
+    $n = (int) ($isClip ? $row['highlight_id'] : $row['match_id']);
+    ob_start(); ?>
+          <a href="stream.php?match=<?= (int) $row['match_id'] ?>"<?= $isClip ? ' title="' . htmlspecialchars($row['description']) . '"' : '' ?>>
+          <div class="vid">
+            <div class="th" style="background:<?= card_gradient($n) ?>"><span class="dur"><?= $isClip ? 'Clip' : 'Replay' ?></span></div>
+            <div class="vb">
+              <b class="f"><?= htmlspecialchars($title) ?></b><span class="mute"><?= htmlspecialchars($meta) ?></span><small class="mute"><?= htmlspecialchars($sub) ?></small>
+            </div>
+          </div>
+          </a>
+<?php
+    return ob_get_clean();
+}
+
+/** A titled grid of video cards, or a message when it is empty. */
+function video_section(string $title, string $intro, array $rows, string $grid = 'g4', string $empty = ''): void
+{
+    if (!$rows && $empty === '') {
+        return;
+    } ?>
+    <section style="padding:28px 0 0">
+      <div class="wrap">
+        <div class="sh">
+          <div>
+            <h2><?= htmlspecialchars($title) ?></h2>
+            <?php if ($intro !== ''): ?><p><?= htmlspecialchars($intro) ?></p><?php endif; ?>
+          </div>
+        </div>
+        <div class="grid <?= $grid ?>">
+<?php foreach ($rows as $row) { echo video_card($row); } ?>
+          <?php if (!$rows): ?><p class="empty"><?= htmlspecialchars($empty) ?></p><?php endif; ?>
+        </div>
+      </div>
+    </section>
+<?php
+}
+
 require __DIR__ . '/includes/header.php';
 ?>
   <main id="main" tabindex="-1">
@@ -13,228 +137,55 @@ require __DIR__ . '/includes/header.php';
       </p>
     </div>
 
-    <!-- Section: Featured replays -->
-    <section style="padding-bottom:0">
+    <!-- Section: Search and filters -->
+    <section id="results" style="padding-bottom:0">
       <div class="wrap">
-        <div class="ctl">
-          <div class="inp" style="flex:1"><span class="mute">Search replays, highlights and clips…</span></div>
-          <div class="inp">
-            <span>Sort: Most viewed</span><span class="mute"><svg class="i" aria-hidden="true"><use href="#icon-chevron-down"/></svg></span>
-          </div>
-        </div>
-        <div class="chips" style="margin:0">
-          <span class="chip on" role="button" tabindex="0" aria-pressed="true">All</span><span class="chip" role="button" tabindex="0" aria-pressed="false">Full replays</span><span class="chip" role="button" tabindex="0" aria-pressed="false">Highlights</span><span class="chip" role="button" tabindex="0" aria-pressed="false">Clips</span><span class="chip" role="button" tabindex="0" aria-pressed="false">Valorant</span><span class="chip" role="button" tabindex="0" aria-pressed="false">League of Legends</span><span class="chip" role="button" tabindex="0" aria-pressed="false">Rocket League</span><span class="chip" role="button" tabindex="0" aria-pressed="false">This year</span>
-        </div>
+        <form class="ctl" method="get" action="live.php#results" role="search">
+          <?php if ($type !== null): ?><input type="hidden" name="type" value="<?= htmlspecialchars($type) ?>"><?php endif; ?>
+          <?php if ($selectedGame !== null): ?><input type="hidden" name="game" value="<?= $selectedGame ?>"><?php endif; ?>
+          <label class="inp" style="flex:1"><input class="fin" type="search" name="q" value="<?= htmlspecialchars($search) ?>" placeholder="Search replays, highlights and clips…" aria-label="Search replays, highlights and clips"></label>
+          <label class="inp"><span class="mute">Sort:</span>
+            <select class="fin" name="sort" aria-label="Sort" onchange="this.form.submit()">
+              <?php foreach ($sortOptions as $value => $label): ?>
+              <option value="<?= $value ?>"<?= $value === $sort ? ' selected' : '' ?>><?= $label ?></option>
+              <?php endforeach; ?>
+            </select>
+          </label>
+          <button class="btn s" type="submit">Search</button>
+        </form>
+        <nav class="chips" style="margin:0" aria-label="Filter replays">
+          <a class="chip<?= $type === null ? ' on' : '' ?>" href="<?= htmlspecialchars($liveUrl(['type' => null])) ?>"<?= $type === null ? ' aria-current="true"' : '' ?>>All</a>
+          <?php foreach ($typeOptions as $value => $label): $on = $type === $value; ?>
+          <a class="chip<?= $on ? ' on' : '' ?>" href="<?= htmlspecialchars($liveUrl(['type' => $on ? null : $value])) ?>"<?= $on ? ' aria-current="true"' : '' ?>><?= $label ?></a>
+          <?php endforeach; ?>
+          <?php foreach ($gameOptions as $id => $name): $on = $selectedGame === $id; ?>
+          <a class="chip<?= $on ? ' on' : '' ?>" href="<?= htmlspecialchars($liveUrl(['game' => $on ? null : $id])) ?>"<?= $on ? ' aria-current="true"' : '' ?>><?= htmlspecialchars($name) ?></a>
+          <?php endforeach; ?>
+        </nav>
+        <?php if ($isFiltered): ?>
+        <p class="mute" style="margin:14px 0 0">
+          <?= $plural(count($replays), 'replay') ?> and <?= $plural(count($highlights), 'highlight') ?><?= $search !== '' ? ' for “' . htmlspecialchars($search) . '”' : '' ?>.
+          <a href="live.php">Clear filters</a>
+        </p>
+        <?php endif; ?>
       </div>
     </section>
 
-    <!-- Section: Featured replays -->
-    <section style="padding:28px 0 0">
-      <div class="wrap">
-        <div class="sh">
-          <div>
-            <h2>Featured replays</h2>
-            <p>Full broadcasts from completed tournaments.</p>
-          </div>
-        </div>
-        <div class="grid g3">
-          <a href="replay.php">
-          <div class="vid">
-            <div class="th" style="background:linear-gradient(135deg,#B58AFF,#00BFFF)"><span class="dur">3:42:10</span></div>
-            <div class="vb">
-              <b class="f">Grand Final: Nova vs Eclipse</b><span class="mute">Valorant · NeSL Grand Championship</span><small class="mute">184K views · 2 weeks ago</small>
-            </div>
-          </div>
-          </a><a href="replay.php">
-          <div class="vid">
-            <div class="th" style="background:linear-gradient(135deg,#0a3d66,#00BFFF)"><span class="dur">2:58:33</span></div>
-            <div class="vb">
-              <b class="f">Semi-final 2: Vortex vs Pulse</b><span class="mute">League of Legends · Apex Masters</span><small class="mute">96K views · 1 month ago</small>
-            </div>
-          </div>
-          </a><a href="replay.php">
-          <div class="vid">
-            <div class="th" style="background:linear-gradient(135deg,#3b2a63,#B58AFF)"><span class="dur">2:12:05</span></div>
-            <div class="vb">
-              <b class="f">Spring Split Final</b><span class="mute">Rocket League · Spring Split</span><small class="mute">71K views · 2 months ago</small>
-            </div>
-          </div>
-          </a>
-        </div>
-      </div>
-    </section>
-
-    <!-- Section: Recent tournament highlights -->
-    <section style="padding:28px 0 0">
-      <div class="wrap">
-        <div class="sh">
-          <div>
-            <h2>Recent tournament highlights</h2>
-            <p></p>
-          </div>
-        </div>
-        <div class="grid g4">
-          <a href="replay.php">
-          <div class="vid">
-            <div class="th" style="background:linear-gradient(135deg,#B58AFF,#00BFFF)"><span class="dur">10:24</span></div>
-            <div class="vb">
-              <b class="f">Top 10 plays of the Grand Final</b><span class="mute">Valorant · NeSL Grand Championship</span><small class="mute">212K views · 2 weeks ago</small>
-            </div>
-          </div>
-          </a><a href="replay.php">
-          <div class="vid">
-            <div class="th" style="background:linear-gradient(135deg,#0a3d66,#00BFFF)"><span class="dur">0:48</span></div>
-            <div class="vb">
-              <b class="f">Baron steal wins the series</b><span class="mute">League of Legends · Apex Masters</span><small class="mute">158K views · 1 month ago</small>
-            </div>
-          </div>
-          </a><a href="replay.php">
-          <div class="vid">
-            <div class="th" style="background:linear-gradient(135deg,#3b2a63,#B58AFF)"><span class="dur">0:32</span></div>
-            <div class="vb">
-              <b class="f">Zerøfox 1v4 clutch</b><span class="mute">Valorant · NeSL Grand Championship</span><small class="mute">403K views · 2 weeks ago</small>
-            </div>
-          </div>
-          </a><a href="replay.php">
-          <div class="vid">
-            <div class="th" style="background:linear-gradient(135deg,var(--panel2),#B58AFF)"><span class="dur">0:21</span></div>
-            <div class="vb">
-              <b class="f">Air dribble double-touch goal</b><span class="mute">Rocket League · Spring Split</span><small class="mute">119K views · 3 weeks ago</small>
-            </div>
-          </div>
-          </a>
-        </div>
-      </div>
-    </section>
-
-    <!-- Section: Most popular clips -->
-    <section style="padding:28px 0 0">
-      <div class="wrap">
-        <div class="sh">
-          <div>
-            <h2>Most popular clips</h2>
-            <p></p>
-          </div>
-        </div>
-        <div class="grid g4">
-          <a href="replay.php">
-          <div class="vid">
-            <div class="th" style="background:linear-gradient(135deg,#B58AFF,#00BFFF)"><span class="dur">0:25</span></div>
-            <div class="vb">
-              <b class="f">The defuse at 0.4 seconds</b><span class="mute">Valorant · Northern Open</span><small class="mute">1.2M views · 3 months ago</small>
-            </div>
-          </div>
-          </a><a href="replay.php">
-          <div class="vid">
-            <div class="th" style="background:linear-gradient(135deg,#0a3d66,#00BFFF)"><span class="dur">0:40</span></div>
-            <div class="vb">
-              <b class="f">Pentakill in the final minute</b><span class="mute">League of Legends · Rift Cup</span><small class="mute">890K views · 2 months ago</small>
-            </div>
-          </div>
-          </a><a href="replay.php">
-          <div class="vid">
-            <div class="th" style="background:linear-gradient(135deg,#3b2a63,#B58AFF)"><span class="dur">0:18</span></div>
-            <div class="vb">
-              <b class="f">Ceiling shot upset</b><span class="mute">Rocket League · Turbo League</span><small class="mute">644K views · 1 month ago</small>
-            </div>
-          </div>
-          </a><a href="replay.php">
-          <div class="vid">
-            <div class="th" style="background:linear-gradient(135deg,var(--panel2),#B58AFF)"><span class="dur">0:36</span></div>
-            <div class="vb">
-              <b class="f">Casters lose it over an ace</b><span class="mute">Valorant · NeSL Grand Championship</span><small class="mute">512K views · 2 weeks ago</small>
-            </div>
-          </div>
-          </a>
-        </div>
-      </div>
-    </section>
-
-    <!-- Section: Legendary esports moments -->
-    <section style="padding:28px 0 0">
-      <div class="wrap">
-        <div class="sh">
-          <div>
-            <h2>Legendary esports moments</h2>
-            <p>The plays fans still talk about.</p>
-          </div>
-        </div>
-        <div class="grid g4">
-          <a href="replay.php">
-          <div class="vid">
-            <div class="th" style="background:linear-gradient(135deg,#B58AFF,#00BFFF)"><span class="dur">8:12</span></div>
-            <div class="vb">
-              <b class="f">The comeback from 2-11</b><span class="mute">Valorant · NeSL Finals 2024</span><small class="mute">2.8M views · 1 year ago</small>
-            </div>
-          </div>
-          </a><a href="replay.php">
-          <div class="vid">
-            <div class="th" style="background:linear-gradient(135deg,#0a3d66,#00BFFF)"><span class="dur">1:05</span></div>
-            <div class="vb">
-              <b class="f">The greatest Baron steal ever</b><span class="mute">League of Legends · Apex Masters 2023</span><small class="mute">2.1M views · 2 years ago</small>
-            </div>
-          </div>
-          </a><a href="replay.php">
-          <div class="vid">
-            <div class="th" style="background:linear-gradient(135deg,#3b2a63,#B58AFF)"><span class="dur">0:44</span></div>
-            <div class="vb">
-              <b class="f">Overtime goal that won the title</b><span class="mute">Rocket League · Spring Split 2024</span><small class="mute">1.7M views · 1 year ago</small>
-            </div>
-          </div>
-          </a><a href="replay.php">
-          <div class="vid">
-            <div class="th" style="background:linear-gradient(135deg,var(--panel2),#B58AFF)"><span class="dur">0:58</span></div>
-            <div class="vb">
-              <b class="f">Rookie wins 1v5 on debut</b><span class="mute">Valorant · Northern Open 2023</span><small class="mute">1.4M views · 2 years ago</small>
-            </div>
-          </div>
-          </a>
-        </div>
-      </div>
-    </section>
-
-    <!-- Section: Trending this week -->
-    <section style="padding:28px 0 0">
-      <div class="wrap">
-        <div class="sh">
-          <div>
-            <h2>Trending this week</h2>
-            <p></p>
-          </div>
-        </div>
-        <div class="grid g4">
-          <a href="replay.php">
-          <div class="vid">
-            <div class="th" style="background:linear-gradient(135deg,#B58AFF,#00BFFF)"><span class="dur">0:32</span></div>
-            <div class="vb">
-              <b class="f">Zerøfox 1v4 clutch</b><span class="mute">Valorant · NeSL Grand Championship</span><small class="mute">403K views · 2 weeks ago</small>
-            </div>
-          </div>
-          </a><a href="replay.php">
-          <div class="vid">
-            <div class="th" style="background:linear-gradient(135deg,#0a3d66,#00BFFF)"><span class="dur">0:29</span></div>
-            <div class="vb">
-              <b class="f">Ace on the final map</b><span class="mute">Valorant · Northern Open</span><small class="mute">288K views · 3 days ago</small>
-            </div>
-          </div>
-          </a><a href="replay.php">
-          <div class="vid">
-            <div class="th" style="background:linear-gradient(135deg,#3b2a63,#B58AFF)"><span class="dur">0:37</span></div>
-            <div class="vb">
-              <b class="f">Backdoor Nexus win</b><span class="mute">League of Legends · Rift Cup</span><small class="mute">231K views · 5 days ago</small>
-            </div>
-          </div>
-          </a><a href="replay.php">
-          <div class="vid">
-            <div class="th" style="background:linear-gradient(135deg,var(--panel2),#B58AFF)"><span class="dur">0:19</span></div>
-            <div class="vb">
-              <b class="f">Redirect on match point</b><span class="mute">Rocket League · Turbo League</span><small class="mute">175K views · 4 days ago</small>
-            </div>
-          </div>
-          </a>
-        </div>
-      </div>
-    </section>
+<?php
+if ($isFiltered) {
+    if ($type !== 'highlights') {
+        video_section('Full replays', '', $replays, 'g3', 'No replays match these filters.');
+    }
+    if ($type !== 'replays') {
+        video_section('Highlights', '', $highlights, 'g4', 'No highlights match these filters.');
+    }
+} else {
+    video_section('Featured replays', 'Grand finals of completed tournaments.', $featured, 'g3');
+    video_section('Recent tournament highlights', '', $highlights, 'g4', 'No highlights yet.');
+    video_section('Grand final recaps', 'All the best moments from each final.', $recaps);
+    video_section('Latest replays', 'Full broadcasts of finished matches.', $replays, 'g4', 'No replays yet.');
+}
+?>
 
     <!-- Section: Browse by game -->
     <section>
@@ -242,11 +193,13 @@ require __DIR__ . '/includes/header.php';
         <div class="sh">
           <div>
             <h2>Browse by game</h2>
-            <p></p>
           </div>
         </div>
         <div class="grid g4">
-          <a class="gt" style="background:linear-gradient(135deg,#B58AFF,#00BFFF)" role="button" tabindex="0"><b class="f">Valorant</b><small>42 replays</small></a><a class="gt" style="background:linear-gradient(135deg,#0a3d66,#00BFFF)" role="button" tabindex="0"><b class="f">League of Legends</b><small>37 replays</small></a><a class="gt" style="background:linear-gradient(135deg,#3b2a63,#B58AFF)" role="button" tabindex="0"><b class="f">Rocket League</b><small>29 replays</small></a><a class="gt" style="background:linear-gradient(135deg,var(--panel2),#B58AFF)" role="button" tabindex="0"><b class="f">All games</b><small>108 replays</small></a>
+          <?php foreach ($games as $i => $game): $id = (int) $game['game_id']; ?>
+          <a class="gt" style="background:<?= card_gradient($i) ?>" href="<?= htmlspecialchars(filter_url('live.php', ['game' => $id], [], 'results')) ?>"><b class="f"><?= htmlspecialchars($game['name']) ?></b><small><?= $plural((int) ($counts[$id] ?? 0), 'replay') ?></small></a>
+          <?php endforeach; ?>
+          <a class="gt" style="background:<?= card_gradient(count($games)) ?>" href="live.php?type=replays#results"><b class="f">All games</b><small><?= $plural((int) array_sum($counts), 'replay') ?></small></a>
         </div>
       </div>
     </section>

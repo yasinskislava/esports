@@ -17,10 +17,16 @@ if (session_status() === PHP_SESSION_NONE) {
 }
 $chatHistory = $_SESSION['chat_history'] ?? [];
 $chatSeq = $_SESSION['chat_seq'] ?? 0;
+$logoutUrl = 'logout.php?csrf=' . urlencode($_SESSION['csrf'] ?? '');
+$isLoggedIn = isset($_SESSION['user_id']);
 session_write_close(); // pages only read the session; don't block parallel chat requests
 
 $activeTab = $activeTab ?? '';
 $bodyClass = $bodyClass ?? '';
+// Signed-in visitors get the profile menu instead of "Log in" / "Sign up" (css/shared/nav.css)
+if ($isLoggedIn && !preg_match('/\bsigned-in\b/', $bodyClass)) {
+    $bodyClass = trim($bodyClass . ' signed-in');
+}
 $extraCss = $extraCss ?? [];
 $extraJs = $extraJs ?? [];
 $navTabs = [
@@ -110,7 +116,7 @@ $navTabs = [
       <div class="me">
         <a class="av0" href="profile.php" aria-label="Open profile menu"></a>
         <div class="dd" role="menu" aria-label="Profile menu">
-          <a href="profile.php">My profile</a><a href="friends.php">Friends</a><a href="messages.php">Messages</a><a href="settings.php">Settings</a><a href="profile.php">Notifications<?= !empty($notificationCount) ? ' <span class="badge">' . (int) $notificationCount . '</span>' : '' ?></a><a href="index.php">Log out</a>
+          <a href="profile.php">My profile</a><a href="friends.php">Friends</a><a href="messages.php">Messages</a><a href="settings.php">Settings</a><a href="profile.php">Notifications<?= !empty($notificationCount) ? ' <span class="badge">' . (int) $notificationCount . '</span>' : '' ?></a><a href="<?= htmlspecialchars($logoutUrl) ?>">Log out</a>
         </div>
       </div>
     </div>

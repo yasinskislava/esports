@@ -58,7 +58,7 @@ require __DIR__ . '/includes/header.php';
           <div class="hud">
             <?= status_tag($heroStatus, $heroMatch['tournament']) ?><span class="tag"><?= htmlspecialchars($heroMatch['game']) ?></span>
           </div>
-          <div class="score"><?= htmlspecialchars(mb_strtoupper($heroMatch['team_a'])) ?> vs <?= htmlspecialchars(mb_strtoupper($heroMatch['team_b'])) ?><small><?= htmlspecialchars(relative_day($heroMatch['played_at'])) ?> · <?= htmlspecialchars($heroMatch['location']) ?></small></div>
+          <div class="score"><p><?= htmlspecialchars(mb_strtoupper($heroMatch['team_a'])) ?></p> <p>vs</p> <p><?= htmlspecialchars(mb_strtoupper($heroMatch['team_b'])) ?></p><small><?= htmlspecialchars(relative_day($heroMatch['played_at'])) ?> · <?= htmlspecialchars($heroMatch['location']) ?></small></div>
           <div class="catch gb">
             <h4><span class="spark"></span> Gemini catch-up</h4>
             <ul style="margin:0;padding:0">
