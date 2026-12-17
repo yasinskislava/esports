@@ -7,7 +7,7 @@
  *   $pageCss    stylesheet file inside css/, e.g. "home.css"
  *   $activeTab  (optional) nav tab file to mark as current, e.g. "index.php"
  *   $bodyClass  (optional) class for <body>, e.g. "signed-in"
- *   $extraCss   (optional) array of extra stylesheet URLs, loaded before the page stylesheet
+ *   $extraCss   (optional) array of extra stylesheet URLs, loaded before the shared and page stylesheets
  *   $extraJs    (optional) array of script URLs (or [url, integrity] pairs), loaded at the end of <body>
  */
 // Session keeps the Gemini chat conversation between pages (see includes/footer.php, api/chat.php)
@@ -44,6 +44,11 @@ $navTabs = [
 
 <?php foreach ($extraCss as $href): ?>
   <link rel="stylesheet" href="<?= htmlspecialchars($href) ?>">
+<?php endforeach; ?>
+
+  <!-- Shared styles (every page). Order matters: later files override earlier ones. -->
+<?php foreach (['tokens', 'base', 'nav', 'footer', 'chat-widget', 'theme-light'] as $sharedCss): ?>
+  <link rel="stylesheet" href="css/shared/<?= $sharedCss ?>.css">
 <?php endforeach; ?>
 
   <!-- Styles for this page -->

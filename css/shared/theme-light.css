@@ -1,0 +1,42 @@
+/* ==============================================================
+   STAR STREAMS: css/shared/theme-light.css
+   Light mode: token overrides and fixes applied when the #lm switch is checked.
+   Shared by every page (loaded from includes/header.php).
+   ============================================================== */
+
+body:has(#lm:checked) {
+  --bg: #f4f5fa;
+  --panel: #fff;
+  --panel2: #eceef6;
+  --text: #12121a;
+  --text2: #3a3a4c;
+  --mute: #505064;
+  --line: rgba(0,0,0,.16);
+  --ink: 0,0,0;
+  --bgrgb: 244,245,250;
+  --foot: #e6e3f5;
+  --blue: #006C99;
+  --gold: #8A5F00;
+  --red: #C62848;
+  color-scheme: light;
+}
+
+body:has(#lm:checked) .panel {
+  background: rgba(255,255,255,.98);
+}
+
+body:has(#lm:checked) .hero h1 span,
+body:has(#lm:checked) .logo b {
+  background: linear-gradient(120deg,#006C99,#6B3FD1);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+body:has(#lm:checked) .badge {
+  color: #fff;
+}
+
+body:has(#lm:checked) .ph3 small {
+  color: #177a45;
+}

@@ -126,7 +126,7 @@ require __DIR__ . '/includes/header.php';
               <b><svg class="i" aria-hidden="true"><use href="#icon-check"/></svg></b><span>A number and a special character</span>
             </div>
             <div style="margin-top:10px">
-              <div class="ck"><span class="box on"></span><span>I agree to the Terms of Service and Privacy Policy</span></div>
+              <div class="ck"><input class="box on" type="checkbox"/><span>I agree to the Terms of Service and Privacy Policy</span></div>
             </div>
             <a class="btn g" href="profile.php" style="width:100%;justify-content:center;margin:14px 0">Create account</a>
             <p class="note">Already have an account? <a href="login.php" style="color:var(--gold)">Log in</a></p>

@@ -1,5 +1,5 @@
 /* Gemini help chat widget: additions shared by every page.
-   Base widget styles (.bot, .panel, .ph3, .m, .inp…) live in each page stylesheet. */
+   Base widget styles (.bot, .panel, .ph3, .m, .inp…) live in css/shared/chat-widget.css. */
 
 .bot .pb {
   display: flex;

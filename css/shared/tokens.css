@@ -1,0 +1,42 @@
+/* ==============================================================
+   STAR STREAMS: css/shared/tokens.css
+   Design tokens: colours, gradients, icon images (CSS custom properties).
+   Shared by every page (loaded from includes/header.php).
+   ============================================================== */
+
+:root {
+  --icon-play: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpolygon points='6 4 20 12 6 20' fill='white'/%3E%3C/svg%3E");
+  --icon-star: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpolygon points='12 2 15 9 22 9.5 16.5 14.5 18 22 12 18 6 22 7.5 14.5 2 9.5 9 9' fill='%23FFC83D'/%3E%3C/svg%3E");
+  --icon-moon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%230A0A0A' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z'/%3E%3C/svg%3E");
+  --icon-sun: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%230A0A0A' stroke-width='2.4' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='4'/%3E%3Cpath d='M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4'/%3E%3C/svg%3E");
+}
+
+:root {
+  --bg: #0A0A0A;
+  --panel: #131318;
+  --panel2: #1a1a22;
+  --line: rgba(var(--ink),.09);
+  --blue: #00BFFF;
+  --purple: #B58AFF;
+  --text: #fff;
+  --mute: #9a9aae;
+  --red: #ff4d6a;
+  --grad: linear-gradient(120deg,#00BFFF,#B58AFF);
+  color-scheme: dark;
+  box-sizing: border-box;
+  padding-top: env(safe-area-inset-top,0px);
+  padding-bottom: env(safe-area-inset-bottom,0px);
+}
+
+:root {
+  --gold: #FFC83D;
+  --goldg: linear-gradient(120deg,#FFE08A,#F5A623);
+}
+
+:root {
+  --ink: 255,255,255;
+  --bgrgb: 10,10,10;
+  --text: #fff;
+  --text2: #c9c9d8;
+  --foot: #0e0820;
+}
