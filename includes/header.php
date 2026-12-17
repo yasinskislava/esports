@@ -9,6 +9,7 @@
  *   $bodyClass  (optional) class for <body>, e.g. "signed-in"
  *   $extraCss   (optional) array of extra stylesheet URLs, loaded before the shared and page stylesheets
  *   $extraJs    (optional) array of script URLs (or [url, integrity] pairs), loaded at the end of <body>
+ *   $notificationCount (optional) badge on "Notifications" in the profile menu (set by lib/account.php)
  */
 // Session keeps the Gemini chat conversation between pages (see includes/footer.php, api/chat.php)
 if (session_status() === PHP_SESSION_NONE) {
@@ -98,15 +99,15 @@ $navTabs = [
     <div class="wrap">
       <a class="logo" href="index.php" aria-label="Star Streams home"><span class="star"></span>Star <b>Streams</b></a>
       <div class="sp"></div>
-      <div class="search" role="search">
-        <span class="mg" aria-hidden="true"></span><input class="fin" type="search" placeholder="Search teams, players, tournaments…" aria-label="Search teams, players and tournaments">
-      </div>
+      <form class="search" role="search" action="search.php" method="get">
+        <span class="mg" aria-hidden="true"></span><input class="fin" type="search" name="q" value="<?= htmlspecialchars($siteSearch ?? '') ?>" placeholder="Search teams, players, tournaments…" aria-label="Search teams, players and tournaments">
+      </form>
       <input type="checkbox" id="lm" class="tglc" role="switch" title="Switch between dark and light mode" aria-label="Light mode">
       <div class="auth"><a class="btn s" href="login.php">Log in</a><a class="btn g s" href="signup.php">Sign up</a></div>
       <div class="me">
         <a class="av0" href="profile.php" aria-label="Open profile menu"></a>
         <div class="dd" role="menu" aria-label="Profile menu">
-          <a href="profile.php">My profile</a><a href="friends.php">Friends and followers</a><a href="messages.php">Messages</a><a href="settings.php">Settings</a><a href="profile.php">Notifications <span class="badge">3</span></a><a href="index.php">Log out</a>
+          <a href="profile.php">My profile</a><a href="friends.php">Friends</a><a href="messages.php">Messages</a><a href="settings.php">Settings</a><a href="profile.php">Notifications<?= !empty($notificationCount) ? ' <span class="badge">' . (int) $notificationCount . '</span>' : '' ?></a><a href="index.php">Log out</a>
         </div>
       </div>
     </div>

@@ -1,71 +1,174 @@
 <?php
-/* PAGE: Settings   (file: settings.php)   Styles: css/account-settings.css */
+/* PAGE: Settings   (file: settings.php)   Styles: css/account-settings.css
+   The account and region forms save to the users table. Password changes belong to log in, which is not wired up yet. */
 $pageTitle = 'Settings';
 $pageCss = 'account-settings.css';
 $bodyClass = 'signed-in';
+$profileTab = 'settings.php';
+require_once __DIR__ . '/lib/account.php';
+
+// Choices for the region form: every country/currency/language the site knows, plus the user's own
+$defaults = $pdo->query("SELECT country, currency, language FROM country_defaults")->fetchAll();
+$countries = array_unique([...array_column($defaults, 'country'), $user['country']]);
+$currencies = array_unique([...array_column($defaults, 'currency'), $user['currency'], 'GBP', 'USD', 'EUR']);
+$languages = array_unique([...array_column($defaults, 'language'), $user['language']]);
+$countryOptions = array_combine($countries, array_map('country_name', $countries));
+$languageOptions = array_combine($languages, array_map('language_name', $languages));
+asort($countryOptions);
+asort($languageOptions);
+sort($currencies);
+
+$errors = [];
+$form = $user;
+
+if (is_valid_post()) {
+    $section = $_POST['section'] ?? '';
+    if ($section === 'account') {
+        $form['username'] = trim((string) ($_POST['username'] ?? ''));
+        $form['email'] = trim((string) ($_POST['email'] ?? ''));
+        $form['phone'] = trim((string) ($_POST['phone'] ?? ''));
+        $form['dob'] = (string) ($_POST['dob'] ?? '');
+
+        if (!preg_match('/^[A-Za-z0-9._-]{3,30}$/', $form['username'])) {
+            $errors['username'] = 'Use 3 to 30 letters, numbers, dots, dashes or underscores.';
+        }
+        if (!filter_var($form['email'], FILTER_VALIDATE_EMAIL) || strlen($form['email']) > 255) {
+            $errors['email'] = 'Enter a valid email address.';
+        }
+        if ($form['phone'] !== '' && !preg_match('/^\+?[0-9 ]{6,19}$/', $form['phone'])) {
+            $errors['phone'] = 'Use digits only, optionally starting with +.';
+        }
+        $dob = DateTimeImmutable::createFromFormat('!Y-m-d', $form['dob']);
+        if (!$dob || $dob->format('Y-m-d') !== $form['dob'] || $dob > new DateTimeImmutable('-13 years')) {
+            $errors['dob'] = 'Enter your date of birth. You must be at least 13.';
+        }
+        if (!$errors) {
+            $stmt = $pdo->prepare("SELECT username = ? AS taken_username, email = ? AS taken_email
+                                   FROM users WHERE (username = ? OR email = ?) AND user_id <> ?");
+            $stmt->execute([$form['username'], $form['email'], $form['username'], $form['email'], $uid]);
+            foreach ($stmt->fetchAll() as $clash) {
+                if ($clash['taken_username']) {
+                    $errors['username'] = 'That username is taken.';
+                }
+                if ($clash['taken_email']) {
+                    $errors['email'] = 'Another account uses that email.';
+                }
+            }
+        }
+        if (!$errors) {
+            $pdo->prepare("UPDATE users SET username = ?, email = ?, phone = ?, dob = ? WHERE user_id = ?")
+                ->execute([$form['username'], $form['email'], $form['phone'] === '' ? null : $form['phone'], $form['dob'], $uid]);
+            flash('Account details saved.');
+            redirect('settings.php');
+        }
+    } elseif ($section === 'region') {
+        $form['country'] = (string) ($_POST['country'] ?? '');
+        $form['language'] = (string) ($_POST['language'] ?? '');
+        $form['currency'] = (string) ($_POST['currency'] ?? '');
+        if (!isset($countryOptions[$form['country']])) {
+            $errors['country'] = 'Choose a country from the list.';
+        }
+        if (!isset($languageOptions[$form['language']])) {
+            $errors['language'] = 'Choose a language from the list.';
+        }
+        if (!in_array($form['currency'], $currencies, true)) {
+            $errors['currency'] = 'Choose a currency from the list.';
+        }
+        if (!$errors) {
+            $pdo->prepare("UPDATE users SET country = ?, language = ?, currency = ? WHERE user_id = ?")
+                ->execute([$form['country'], $form['language'], $form['currency'], $uid]);
+            flash('Region, language and currency saved.');
+            redirect('settings.php');
+        }
+    }
+    if ($errors) {
+        $flash = ['message' => 'Please fix the highlighted fields.', 'type' => 'err'];
+    }
+}
+$flash ??= take_flash();
+
+/** Error text under a field, if any. */
+$fieldError = fn(string $name) => isset($errors[$name])
+    ? '<small style="color:var(--red)" id="err-' . $name . '">' . htmlspecialchars($errors[$name]) . '</small>' : '';
+
 require __DIR__ . '/includes/header.php';
 ?>
   <main id="main" tabindex="-1">
-    <div class="wrap ph">
-      <div class="fav" style="border:0">
-        <div class="avbig"><svg class="i" aria-hidden="true"><use href="#icon-star-gold"/></svg></div>
-        <div style="flex:1">
-          <h1 style="font-size:34px">kira_77</h1>
-          <p style="margin:2px 0">Valorant fan · Nova supporter · London</p>
-          <small class="mute">128 friends · 2.4K followers · 87 following</small>
-        </div>
-        <a class="btn s" href="settings.php">Edit profile</a>
-      </div>
-      <div class="chips" style="margin:18px 0 0">
-        <a class="chip" href="profile.php">Overview</a><a class="chip" href="friends.php">Friends and followers</a><a class="chip" href="messages.php">Messages</a><a class="chip on" href="settings.php">Settings</a>
-      </div>
-    </div>
+<?php require __DIR__ . '/includes/profile-header.php'; ?>
 
     <!-- Section: Account -->
     <section>
       <div class="wrap">
+<?php require __DIR__ . '/includes/flash.php'; ?>
         <div class="grid g2" style="align-items:start">
           <div class="grid">
-            <div class="card">
+            <form class="card" method="post" novalidate>
+              <?= csrf_field() ?>
+              <input type="hidden" name="section" value="account">
               <h3 style="margin-bottom:8px">Account</h3>
-              <div class="tg"><span>Username</span><span class="mute">kira_77 · Change</span></div>
-              <div class="tg"><span>Email</span><span class="mute">kira@example.com · Change</span></div>
-              <div class="tg"><span>Password</span><span class="mute">Last changed 3 months ago · Change</span></div>
-              <p class=note>Changing your email or password sends a 6-digit code to your current email first.</p>
-              <div class=chips style='margin-top:10px'>
-                <span class=chip>_</span><span class=chip>_</span><span class=chip>_</span><span class=chip>_</span><span class=chip>_</span><span class=chip>_</span>
+              <div class="fl">
+                <label for="fi1">Username *</label>
+                <div class="inp"><input id="fi1" class="fin" name="username" value="<?= htmlspecialchars($form['username']) ?>" required maxlength="30" autocomplete="username"></div>
+                <?= $fieldError('username') ?>
               </div>
-            </div>
-            <div class="card">
-              <h3 style="margin-bottom:8px">Profile</h3>
-              <div class="fav" style="border:0">
-                <div class="avbig"><svg class="i" aria-hidden="true"><use href="#icon-star-gold"/></svg></div>
-                <a class="btn s" role="button" tabindex="0">Upload picture</a>
+              <div class="fl">
+                <label for="fi2">Email *</label>
+                <div class="inp"><input id="fi2" class="fin" type="email" name="email" value="<?= htmlspecialchars($form['email']) ?>" required maxlength="255" autocomplete="email"></div>
+                <?= $fieldError('email') ?>
               </div>
-              <div class="inp" style="height:80px;align-items:flex-start;margin-top:8px">Valorant fan · Nova supporter · London</div>
-            </div>
-            <div class="card">
+              <div class="fl">
+                <label for="fi3">Phone</label>
+                <div class="inp"><input id="fi3" class="fin" type="tel" name="phone" value="<?= htmlspecialchars($form['phone'] ?? '') ?>" maxlength="20" autocomplete="tel"></div>
+                <?= $fieldError('phone') ?>
+              </div>
+              <div class="fl">
+                <label for="fi4">Date of birth *</label>
+                <div class="inp"><input id="fi4" class="fin" type="date" name="dob" value="<?= htmlspecialchars($form['dob']) ?>" required autocomplete="bday"></div>
+                <?= $fieldError('dob') ?>
+              </div>
+              <button type="submit" class="btn s g">Save account</button>
+              <p class="note">Password changes will be available once log in is connected.</p>
+            </form>
+            <form class="card" method="post" novalidate>
+              <?= csrf_field() ?>
+              <input type="hidden" name="section" value="region">
               <h3 style="margin-bottom:8px">Region, language and currency</h3>
               <div class="fl">
                 <label for="fi11">Region / country *</label>
                 <div class="inp">
-                  <input id="fi11" class="fin" value="United Kingdom" readonly role="combobox" aria-haspopup="listbox" aria-expanded="false"><span class="mute"><svg class="i" aria-hidden="true"><use href="#icon-chevron-down"/></svg></span>
+                  <select id="fi11" class="fin" name="country">
+                    <?php foreach ($countryOptions as $code => $name): ?>
+                    <option value="<?= htmlspecialchars($code) ?>"<?= $code === $form['country'] ? ' selected' : '' ?>><?= htmlspecialchars($name) ?></option>
+                    <?php endforeach; ?>
+                  </select><span class="mute"><svg class="i" aria-hidden="true"><use href="#icon-chevron-down"/></svg></span>
                 </div>
+                <?= $fieldError('country') ?>
               </div>
               <div class="fl">
                 <label for="fi12">Language *</label>
                 <div class="inp">
-                  <input id="fi12" class="fin" value="English (UK)" readonly role="combobox" aria-haspopup="listbox" aria-expanded="false"><span class="mute"><svg class="i" aria-hidden="true"><use href="#icon-chevron-down"/></svg></span>
+                  <select id="fi12" class="fin" name="language">
+                    <?php foreach ($languageOptions as $code => $name): ?>
+                    <option value="<?= htmlspecialchars($code) ?>"<?= $code === $form['language'] ? ' selected' : '' ?>><?= htmlspecialchars($name) ?></option>
+                    <?php endforeach; ?>
+                  </select><span class="mute"><svg class="i" aria-hidden="true"><use href="#icon-chevron-down"/></svg></span>
                 </div>
+                <?= $fieldError('language') ?>
               </div>
               <div class="fl">
                 <label for="fi13">Marketplace currency *</label>
                 <div class="inp">
-                  <input id="fi13" class="fin" value="GBP (£)" readonly role="combobox" aria-haspopup="listbox" aria-expanded="false"><span class="mute"><svg class="i" aria-hidden="true"><use href="#icon-chevron-down"/></svg></span>
+                  <select id="fi13" class="fin" name="currency">
+                    <?php foreach ($currencies as $code): ?>
+                    <option value="<?= htmlspecialchars($code) ?>"<?= $code === $form['currency'] ? ' selected' : '' ?>><?= htmlspecialchars($code) ?></option>
+                    <?php endforeach; ?>
+                  </select><span class="mute"><svg class="i" aria-hidden="true"><use href="#icon-chevron-down"/></svg></span>
                 </div>
-                <small>Applied to prices across the marketplace and subscriptions.</small>
+                <?= $fieldError('currency') ?>
+                <small>Saved to your account. Marketplace prices are shown in GBP until exchange rates are loaded.</small>
               </div>
-            </div>
+              <button type="submit" class="btn s g">Save region</button>
+            </form>
           </div>
           <div class="grid">
             <div class="card">
@@ -97,7 +200,7 @@ require __DIR__ . '/includes/header.php';
               <div class="tg">
                 <span>Show my watch history</span><span class="sw" role="switch" aria-checked="false" aria-label="Show my watch history" tabindex="0"></span>
               </div>
-              <p class="note">Blocked users: 2 · Manage</p>
+              <p class="note"><a href="friends.php#blocked">Blocked users: <?= $accountCounts['blocked'] ?> · Manage</a></p>
             </div>
             <div class="card">
               <h3>Appearance and accessibility</h3>

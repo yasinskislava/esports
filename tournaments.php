@@ -6,12 +6,13 @@ $activeTab = 'tournaments.php';
 require_once './lib/db.php';
 require_once './lib/filters.php';
 require_once './lib/helper.php';
+require_once './lib/matches.php';
 
 $games = $pdo->query("SELECT game_id, name FROM games ORDER BY name")->fetchAll();
 $gameOptions = array_column($games, 'name', 'game_id');
 
-$selectedGame = query_id('game') ?? "";
-if (!isset($gameOptions[$selectedGame])) {
+$selectedGame = query_id('game');
+if ($selectedGame !== null && !isset($gameOptions[$selectedGame])) {
     $selectedGame = null;
 }
 $tournamentsUrl = fn(array $changes) => filter_url('tournaments.php', ['game' => $selectedGame], $changes, 'list');
@@ -61,7 +62,8 @@ require_once __DIR__ . '/includes/header.php';
                 <span class="tag" style="position:absolute;right:14px;top:14px;background:#000a"><?= htmlspecialchars($tournament['game']) ?></span>
               </div>
               <div class="body">
-                <h3><?= htmlspecialchars($tournament['title']) ?></h3>
+                <?= status_tag(tournament_status($tournament)) ?>
+                <h3 style="margin-top:8px"><?= htmlspecialchars($tournament['title']) ?></h3>
                 <span class="mute"><?= htmlspecialchars($tournament['location']) ?> · <?= htmlspecialchars(utilDate($tournament['started_at'])) ?></span>
                 <div class="prize">£<?= htmlspecialchars(utilPrize($tournament['prize'])) ?></div>
                 <small class="mute">Prize pool</small>

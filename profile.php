@@ -3,70 +3,81 @@
 $pageTitle = 'Profile and notifications';
 $pageCss = 'profile.css';
 $bodyClass = 'signed-in';
+$profileTab = 'profile.php';
+require_once __DIR__ . '/lib/account.php';
+require_once __DIR__ . '/lib/helper.php';
+
+// Notifications: friend requests waiting for an answer, then tournaments starting within 30 days
+$stmt = $pdo->prepare("SELECT u.username FROM friend_requests fr JOIN users u ON u.user_id = fr.sender_id
+                       WHERE fr.receiver_id = ? ORDER BY fr.request_id DESC");
+$stmt->execute([$uid]);
+$requestsFrom = $stmt->fetchAll(PDO::FETCH_COLUMN);
+
+$soon = $pdo->query("SELECT tr.tournament_id, tr.title, tr.started_at, g.name AS game
+                     FROM tournaments tr JOIN games g USING (game_id)
+                     WHERE tr.started_at > CURDATE() AND tr.started_at <= CURDATE() + INTERVAL 30 DAY
+                     ORDER BY tr.started_at")->fetchAll();
+
+// Orders with their items and total
+$stmt = $pdo->prepare("SELECT o.order_id, o.created_at, o.currency,
+                              COUNT(oi.product_id) AS items, COALESCE(SUM(p.price), 0) AS total,
+                              GROUP_CONCAT(p.title ORDER BY p.title SEPARATOR ', ') AS titles
+                       FROM orders o
+                       LEFT JOIN order_items oi ON oi.order_id = o.order_id
+                       LEFT JOIN products p ON p.product_id = oi.product_id
+                       WHERE o.user_id = ?
+                       GROUP BY o.order_id ORDER BY o.created_at DESC, o.order_id DESC LIMIT 10");
+$stmt->execute([$uid]);
+$orders = $stmt->fetchAll();
+
+$notificationTotal = count($requestsFrom) + count($soon);
+
 require __DIR__ . '/includes/header.php';
 ?>
   <main id="main" tabindex="-1">
-    <div class="wrap ph">
-      <div class="fav" style="border:0">
-        <div class="avbig"><svg class="i" aria-hidden="true"><use href="#icon-star-gold"/></svg></div>
-        <div style="flex:1">
-          <h1 style="font-size:34px">kira_77</h1>
-          <p style="margin:2px 0">Valorant fan · Nova supporter · London</p>
-          <small class="mute">128 friends · 2.4K followers · 87 following</small>
-        </div>
-        <a class="btn s" href="settings.php">Edit profile</a>
-      </div>
-      <div class="chips" style="margin:18px 0 0">
-        <a class="chip on" href="profile.php">Overview</a><a class="chip" href="friends.php">Friends and followers</a><a class="chip" href="messages.php">Messages</a><a class="chip" href="settings.php">Settings</a>
-      </div>
-    </div>
+<?php require __DIR__ . '/includes/profile-header.php'; ?>
 
-    <!-- Section: Notifications 3 -->
+    <!-- Section: Notifications -->
     <section>
       <div class="wrap">
         <div class="grid g2">
           <div class="card">
-            <h3 style="margin-bottom:14px">Notifications <span class="badge">3</span></h3>
-            <div class="notif">
+            <h3 style="margin-bottom:14px">Notifications<?= $notificationTotal ? ' <span class="badge">' . $notificationTotal . '</span>' : '' ?></h3>
+            <?php foreach ($requestsFrom as $sender): ?>
+            <a class="notif" href="friends.php#requests">
               <span class="spark"></span>
-              <div><b>Nova vs Eclipse starts in 15 minutes</b><br><small class="mute">Valorant · Grand Final</small></div>
-            </div>
-            <div class="notif">
+              <div><b><?= htmlspecialchars($sender) ?> sent you a friend request</b><br><small class="mute">Friends · Accept or decline</small></div>
+            </a>
+            <?php endforeach; ?>
+            <?php foreach ($soon as $tournament): ?>
+            <a class="notif" href="tournament.php?tournament-id=<?= (int) $tournament['tournament_id'] ?>">
               <span class="spark"></span>
-              <div><b>Apex Masters tickets are on sale</b><br><small class="mute">Marketplace · 1h ago</small></div>
-            </div>
-            <div class="notif">
-              <span class="spark"></span>
-              <div>
-                <b>Gemini picked a tournament for you: Northern Open</b><br><small class="mute">Recommendation · 3h ago</small>
-              </div>
-            </div>
-            <div class="notif">
-              <span class="spark"></span>
-              <div><b>Your weekly esports recap is ready</b><br><small class="mute">Recap · Yesterday</small></div>
-            </div>
+              <div><b><?= htmlspecialchars($tournament['title']) ?> starts <?= htmlspecialchars(mb_strtolower(relative_day($tournament['started_at']))) ?></b><br><small class="mute"><?= htmlspecialchars($tournament['game']) ?> · <?= htmlspecialchars(utilDate($tournament['started_at'])) ?></small></div>
+            </a>
+            <?php endforeach; ?>
+            <?php if (!$notificationTotal): ?>
+            <p class="mute">You are all caught up.</p>
+            <?php endif; ?>
           </div>
           <div class="grid">
             <div class="card">
-              <h3>Notification preferences</h3>
-              <div class="tg">
-                <span>Match starting alerts</span><span class="sw on" role="switch" aria-checked="true" aria-label="Match starting alerts" tabindex="0"></span>
-              </div>
-              <div class="tg">
-                <span>Tournament reminders</span><span class="sw on" role="switch" aria-checked="true" aria-label="Tournament reminders" tabindex="0"></span>
-              </div>
-              <div class="tg">
-                <span>Gemini recommendations</span><span class="sw on" role="switch" aria-checked="true" aria-label="Gemini recommendations" tabindex="0"></span>
-              </div>
-              <div class="tg">
-                <span>Marketplace offers</span><span class="sw" role="switch" aria-checked="false" aria-label="Marketplace offers" tabindex="0"></span>
-              </div>
+              <h3>Account</h3>
+              <div class="tg"><span>Email</span><span class="mute"><?= htmlspecialchars($user['email']) ?></span></div>
+              <div class="tg"><span>Country</span><span class="mute"><?= htmlspecialchars(country_name($user['country'])) ?></span></div>
+              <div class="tg"><span>Language</span><span class="mute"><?= htmlspecialchars(language_name($user['language'])) ?></span></div>
+              <div class="tg"><span>Role</span><span class="mute"><?= $user['role'] === 'admin' ? 'Administrator' : 'Member' ?></span></div>
             </div>
             <div class="card">
-              <h3>Favourites</h3>
-              <div class="chips" style="margin:10px 0 0">
-                <span class="chip on" role="button" tabindex="0" aria-pressed="true">Nova</span><span class="chip on" role="button" tabindex="0" aria-pressed="true">Valorant</span><span class="chip" role="button" tabindex="0" aria-pressed="false">Eclipse</span><span class="chip" role="button" tabindex="0" aria-pressed="false">+ Add</span>
+              <h3>Recent orders</h3>
+              <?php foreach ($orders as $order): ?>
+              <div class="tg">
+                <span><b>#<?= (int) $order['order_id'] ?></b> <?= htmlspecialchars($order['titles'] ?? 'No items') ?><br><small class="mute"><?= htmlspecialchars(date('j M Y', strtotime($order['created_at']))) ?> · <?= plural((int) $order['items'], 'item') ?></small></span>
+                <b>£<?= number_format((float) $order['total'], 2) ?></b>
               </div>
+              <?php endforeach; ?>
+              <?php if (!$orders): ?>
+              <p class="mute">No orders yet. <a href="marketplace.php" style="color:var(--gold)">Visit the marketplace</a>.</p>
+              <?php endif; ?>
             </div>
           </div>
         </div>

@@ -1,63 +1,67 @@
 <?php
-/* PAGE: Messages   (file: messages.php)   Styles: css/messages.css */
+/* PAGE: Messages   (file: messages.php?with=USER_ID)   Styles: css/messages.css
+   Conversations are with friends. The database has no messages table yet, so threads start empty;
+   blocking works (blocks table). */
 $pageTitle = 'Messages';
 $pageCss = 'messages.css';
 $bodyClass = 'signed-in';
+$profileTab = 'messages.php';
+require_once __DIR__ . '/lib/account.php';
+require_once __DIR__ . '/lib/social.php';
+
+if (is_valid_post()) {
+    // Blocking someone ends the conversation, so go back to the list
+    handle_social_post($pdo, $uid, 'messages.php');
+}
+$flash = take_flash();
+
+$search = trim((string) ($_GET['q'] ?? ''));
+$friends = friends_of($pdo, $uid);
+if ($search !== '') {
+    $friends = array_values(array_filter($friends, fn($f) => mb_stripos($f['username'], $search) !== false));
+}
+
+$withId = query_id('with');
+$partner = null;
+foreach ($friends as $friend) {
+    if ((int) $friend['user_id'] === $withId) {
+        $partner = $friend;
+    }
+}
+$partner ??= $friends[0] ?? null;
+
 require __DIR__ . '/includes/header.php';
 ?>
   <main id="main" tabindex="-1">
-    <div class="wrap ph">
-      <div class="fav" style="border:0">
-        <div class="avbig"><svg class="i" aria-hidden="true"><use href="#icon-star-gold"/></svg></div>
-        <div style="flex:1">
-          <h1 style="font-size:34px">kira_77</h1>
-          <p style="margin:2px 0">Valorant fan · Nova supporter · London</p>
-          <small class="mute">128 friends · 2.4K followers · 87 following</small>
-        </div>
-        <a class="btn s" href="settings.php">Edit profile</a>
-      </div>
-      <div class="chips" style="margin:18px 0 0">
-        <a class="chip" href="profile.php">Overview</a><a class="chip" href="friends.php">Friends and followers</a><a class="chip on" href="messages.php">Messages</a><a class="chip" href="settings.php">Settings</a>
-      </div>
-    </div>
+<?php require __DIR__ . '/includes/profile-header.php'; ?>
 
-    <!-- Section: Block this user -->
+    <!-- Section: Conversations -->
     <section>
       <div class="wrap">
+<?php require __DIR__ . '/includes/flash.php'; ?>
         <div class="ps">
           <div class="card" style="padding:0">
-            <div style="padding:12px"><div class="inp" style="margin:0">Search conversations</div></div>
-            <div class="cv on">
+            <form style="padding:12px" method="get" role="search">
+              <div class="inp" style="margin:0"><input class="fin" type="search" name="q" value="<?= htmlspecialchars($search) ?>" placeholder="Search conversations" aria-label="Search conversations"></div>
+            </form>
+            <?php foreach ($friends as $friend): $isOn = $partner && $friend['user_id'] === $partner['user_id']; ?>
+            <a class="cv<?= $isOn ? ' on' : '' ?>" href="messages.php?with=<?= (int) $friend['user_id'] ?><?= $search !== '' ? '&amp;q=' . urlencode($search) : '' ?>"<?= $isOn ? ' aria-current="true"' : '' ?>>
               <div class="ca" style="width:38px;height:38px"></div>
-              <div style="flex:1"><b>NeonPilot</b><br><small class="mute">See you in the final!</small></div>
-            </div>
-            <div class="cv">
-              <div class="ca" style="width:38px;height:38px"></div>
-              <div style="flex:1"><b>Zerøfox</b><br><small class="mute">gg</small></div>
-            </div>
-            <div class="cv">
-              <div class="ca" style="width:38px;height:38px"></div>
-              <div style="flex:1"><b>Vyk</b><br><small class="mute">Muted conversation</small></div>
-              <svg class="i" aria-hidden="true"><use href="#icon-bell-off"/></svg>
-            </div>
-            <div class="cv">
-              <div class="ca" style="width:38px;height:38px"></div>
-              <div style="flex:1"><b>pulsegirl</b><br><small class="mute">Want to watch together?</small></div>
-            </div>
+              <div style="flex:1"><b><?= htmlspecialchars($friend['username']) ?></b><br><small class="mute"><?= htmlspecialchars(country_name($friend['country'])) ?></small></div>
+            </a>
+            <?php endforeach; ?>
+            <?php if (!$friends): ?>
+            <p class="mute" style="padding:0 16px 12px"><?= $search !== '' ? 'No friends match that name.' : 'Add friends to start a conversation.' ?> <a href="friends.php" style="color:var(--gold)">Find people</a></p>
+            <?php endif; ?>
           </div>
+          <?php if ($partner): ?>
           <div class="card" style="padding:0">
             <div class="cv">
               <div class="ca" style="width:38px;height:38px"></div>
-              <div style="flex:1"><b>NeonPilot</b><br><small class="mute">Online</small></div>
-              <a class="btn s" role="button" tabindex="0">View profile</a><span class="ca" style="background:var(--panel2);width:30px;height:30px;display:grid;place-items:center"><svg class="i" aria-hidden="true"><use href="#icon-more"/></svg></span>
-            </div>
-            <div class="mm" style="margin:4px 12px 0auto;margin-left:auto;margin-right:12px">
-              <a role="button" tabindex="0">View profile</a><a role="button" tabindex="0">Mute conversation</a><a role="button" tabindex="0">Hide conversation</a><a role="button" tabindex="0">Block user</a><a role="button" tabindex="0">Report user</a>
+              <div style="flex:1"><b><?= htmlspecialchars($partner['username']) ?></b><br><small class="mute">Friends since <?= htmlspecialchars(date('j M Y', strtotime($partner['since']))) ?></small></div>
             </div>
             <div style="padding:12px 16px;min-height:200px">
-              <div class="bub">Are you watching the final tonight?</div>
-              <div class="bub u">Yes! Nova are going to win it</div>
-              <div class="bub">See you in the final!</div>
+              <p class="mute">No messages yet. Say hi to <?= htmlspecialchars($partner['username']) ?>!</p>
             </div>
             <div class="cin">
               <div class="inp">
@@ -69,9 +73,9 @@ require __DIR__ . '/includes/header.php';
             <div class="card">
               <h3>Block this user</h3>
               <p>
-                They can no longer message you and are not told you blocked them. Other interactions follow your privacy settings.
+                They can no longer message you or send you friend requests, and they are removed from your friends. They are not told you blocked them.
               </p>
-              <a class="btn s" style="margin-top:12px" role="button" tabindex="0">Block NeonPilot</a>
+              <div style="margin-top:12px"><?= social_button('block', 'Block ' . $partner['username'], ['user_id' => $partner['user_id']], 'btn s', 'Block ' . $partner['username'] . '?') ?></div>
             </div>
             <div class="card gb">
               <h3>Report this user</h3>
@@ -90,6 +94,7 @@ require __DIR__ . '/includes/header.php';
               <p class="note">Reports are stored for the moderation team. This needs a moderation backend.</p>
             </div>
           </div>
+          <?php endif; ?>
         </div>
       </div>
     </section>

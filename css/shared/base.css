@@ -228,3 +228,104 @@ label:focus-visible {
   width: 1px;
   height: 1px;
 }
+/* --------------------------------------------------------------
+   Data-driven pages: shared bits for database-backed content.
+   Page stylesheets load later and override these where they define their own.
+   -------------------------------------------------------------- */
+.tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font: 600 12px 'Chakra Petch';
+  padding: 4px 10px;
+  border-radius: 6px;
+  background: rgba(0,191,255,.12);
+  color: var(--blue);
+  border: 1px solid rgba(0,191,255,.3);
+}
+
+.tag.pu {
+  background: rgba(181,138,255,.16);
+  color: #B58AFF;
+  border-color: rgba(181,138,255,.45);
+}
+
+.tag.rd {
+  background: rgba(255,77,106,.14);
+  color: var(--red);
+  border-color: rgba(255,77,106,.4);
+}
+
+.tag .dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--red);
+  animation: pulse 1.4s infinite;
+}
+
+.chips {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 22px;
+}
+
+.chip {
+  padding: 7px 14px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  font-size: 13px;
+  background: rgba(var(--ink),.04);
+}
+
+.chip.on {
+  background: var(--grad);
+  border: 0;
+}
+
+.note {
+  font-size: 12px;
+  color: var(--mute);
+  margin-top: 12px;
+}
+
+/* Result of the last action (saved, bought, friend added...) */
+.flash {
+  margin: 0 0 18px;
+  padding: 12px 16px;
+  border-radius: 6px;
+  border: 1px solid rgba(95,227,154,.45);
+  background: rgba(95,227,154,.12);
+  color: var(--text);
+}
+
+.flash.err {
+  border-color: rgba(255,77,106,.45);
+  background: rgba(255,77,106,.12);
+}
+
+/* A form that only wraps a button (accept, remove, buy...) */
+form.act {
+  display: inline;
+  margin: 0;
+}
+
+button.btn {
+  cursor: pointer;
+}
+
+select.fin {
+  appearance: none;
+  cursor: pointer;
+}
+
+select.fin option {
+  background: var(--panel, #11131c);
+  color: var(--text);
+}
+
+.empty {
+  color: var(--mute);
+  grid-column: 1 / -1;
+}
